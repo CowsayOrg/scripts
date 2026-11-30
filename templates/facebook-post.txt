@@ -1,0 +1,7 @@
+🔴 {{TITLE}}
+📅 {{DATE}}, ora {{TIME}}
+{{#TOPICS}}
+
+Temele săptămânii:
+{{TOPICS}}
+{{/TOPICS}}

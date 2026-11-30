@@ -24,6 +24,7 @@
 . ./messages.sh
 . ./logging.sh
 . ./vars.sh
+. ./template.sh
 
 # Prepare the logs
 prepare_logging "youtube"
@@ -61,35 +62,8 @@ TOPICS_FILE="topics-"$1".txt"
 OUTPUT_FILE="youtube-"$1".txt"
 rm -f "$OUTPUT_FILE" > "$LOG" 2>&1
 
-HEADER=$(cat <<EOF
-Live-ul săptămânal Cowsay Show. Vă aducem o doză [ne]sănătoasă de speculații 🤗. 
-
-Ne găsiți pe Discord: https://discord.gg/UaNer3K
-pe Facebook: https://www.facebook.com/cowsayshow
-pe Youtube: https://youtube.com/@cowsay
-Abonați-vă la calendar să nu ratați live-urile: https://calendar.google.com/calendar/u/0?cid=YTQ1NnUyNjRjNmlyMzFqcXIzZTQ2bHBrN2dAZ3JvdXAuY2FsZW5kYXIuZ29vZ2xlLmNvbQ 
-De asemenea apreciem susținerea voastră pe Patreon: https://www.patreon.com/cowsay
-
-Temele săptămânii
-EOF
-)
-
-FOOTER=$(cat <<EOF
-
-Temele ascultătorilor 
-Colectăm teme de la voi pe canalul #topics din Discord. Iată aici - https://discord.gg/GAYUppJUVX
-
-Stand with Ukraine 🇺🇦 
-Cowsay nu poate sta deoparte și noi am gătit o pagină specială - https://cowsay.show/standwithukraine unde puteți găsi fonduri care ajută Ucraina și Ucrainienii în diferite moduri la moment. Văd îndemnăm să donați și voi în măsura posibilităților. Războiul trebuie să se oprească. Agresorii trebuie să răspundă. 
-
-Patreon
-Acum avem și noi Patreon Aici - https://www.patreon.com/cowsay puteți ajuta dezvoltarea podcastului și primi beneficii exclusive pentru asta.
-EOF
-)
-
-echo "$HEADER" >> "$OUTPUT_FILE"
-cat "$TOPICS_FILE" >> "$OUTPUT_FILE"
-echo "$FOOTER" >> "$OUTPUT_FILE"
+# The text lives in templates/live-description.txt, shared with live.sh
+render_template "$LIVE_TEMPLATE_DESC" "TOPICS=$(< "$TOPICS_FILE")" > "$OUTPUT_FILE"
 
 if headless; then
     print_message "Description: $OUTPUT_FILE (headless, not copied to the clipboard)"

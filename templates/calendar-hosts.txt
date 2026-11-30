@@ -1,0 +1,2 @@
+https://trello.com/b/{{TRELLO_BOARD_ID}}
+{{ROOM_URL}}

@@ -1,0 +1,9 @@
+{{MENTION}} 🔴 **{{TITLE}}**
+📅 <t:{{EPOCH}}:F> (<t:{{EPOCH}}:R>)
+{{#TOPICS}}
+
+**Temele săptămânii**
+{{TOPICS}}
+{{/TOPICS}}
+
+{{YOUTUBE_URL}}

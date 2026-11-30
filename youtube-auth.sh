@@ -1,12 +1,15 @@
 #!/bin/zsh
 
-# One-time YouTube login: opens the browser, you sign in and pick the @cowsay channel, and the
-# refresh token is saved to $YT_TOKEN_FILE (gitignored). Run again if the token stops working.
+# One-time Google login: opens the browser, you sign in, and the refresh token is saved (gitignored).
+# Run again if the token stops working.
 #
-# Usage: ./youtube-auth.sh
+# Usage: ./youtube-auth.sh        YouTube: pick the @cowsay channel. Token: $YT_TOKEN_FILE
+#        ./youtube-auth.sh -c     Calendar (live.sh): sign in as the account that owns both calendars
+#                                 (Cowsay Admin). Token: $GCAL_TOKEN_FILE
 #
 # Needs $YT_CLIENT_FILE: an OAuth client of type "Desktop app" downloaded from Google Cloud Console
-# (APIs & Services > Credentials), with the YouTube Data API v3 enabled in the same project.
+# (APIs & Services > Credentials), with the YouTube Data API v3 (and for -c the Google Calendar API) enabled
+# in the same project.
 
 SCRIPTS_DIR="${0:A:h}"
 cd "$SCRIPTS_DIR"
@@ -14,8 +17,25 @@ cd "$SCRIPTS_DIR"
 . ./messages.sh
 . ./vars.sh
 . ./yt-api.sh
+. ./gcal-api.sh
 
 set -euo pipefail
+
+CALENDAR=false
+while getopts ":c" opt; do
+    case ${opt} in
+        c ) CALENDAR=true ;;
+        * ) echo "Usage: $0 [-c]" >&2; exit 1 ;;
+    esac
+done
+
+if [ "$CALENDAR" = true ]; then
+    SCOPE="$GCAL_SCOPE"; TOKEN_FILE="$GCAL_TOKEN_FILE"
+    WHO="sign in as the account that owns the podcast calendars (Cowsay Admin)"
+else
+    SCOPE="$YT_SCOPE"; TOKEN_FILE="$YT_TOKEN_FILE"
+    WHO="sign in and choose the @cowsay channel"
+fi
 
 if [ ! -s "$YT_CLIENT_FILE" ]; then
     print_error "$YT_CLIENT_FILE not found. Download the OAuth client JSON (type Desktop app) from Google Cloud Console and save it there"
@@ -38,12 +58,12 @@ print(urllib.parse.urlencode({
     "client_id": sys.argv[1], "redirect_uri": sys.argv[2], "response_type": "code",
     "scope": sys.argv[3], "access_type": "offline", "prompt": "consent",
     "code_challenge": sys.argv[4], "code_challenge_method": "S256", "state": sys.argv[5]}))
-' "$CLIENT_ID" "$REDIRECT" "$YT_SCOPE" "$CHALLENGE" "$STATE")"
+' "$CLIENT_ID" "$REDIRECT" "$SCOPE" "$CHALLENGE" "$STATE")"
 
 if headless; then
-    print_message "Open this in a browser, sign in, choose the @cowsay channel, and allow access: $AUTH_URL"
+    print_message "Open this in a browser, $WHO, and allow access: $AUTH_URL"
 else
-    print_message "Opening the browser. Sign in, choose the @cowsay channel, and allow access."
+    print_message "Opening the browser: $WHO, and allow access."
     print_message "If it doesn't open, visit: $AUTH_URL"
     open "$AUTH_URL"
 fi
@@ -83,11 +103,24 @@ if [ -z "$(jq -r '.refresh_token // empty' <<< "$RESPONSE")" ]; then
 fi
 
 umask 077
-jq --argjson now "$(date +%s)" '{ refresh_token, access_token, expires_at: ($now + .expires_in), scope }' <<< "$RESPONSE" > "$YT_TOKEN_FILE"
-chmod 600 "$YT_TOKEN_FILE"
+jq --argjson now "$(date +%s)" '{ refresh_token, access_token, expires_at: ($now + .expires_in), scope }' <<< "$RESPONSE" > "$TOKEN_FILE"
+chmod 600 "$TOKEN_FILE"
+
+if [ "$CALENDAR" = true ]; then
+    # calendar.events can't read calendar names, so check that each calendar's events can be read
+    for cal in "$GCAL_HOSTS_ID" "$GCAL_PUBLIC_ID"; do
+        if gcal_api GET "$(gcal_calendar_url "$cal")?maxResults=1" > /dev/null; then
+            print_success "Calendar $cal: OK"
+        else
+            print_error "Calendar $cal: no access. Sign in with the account that owns it, or share it with this account (\"Make changes to events\")"
+        fi
+    done
+    print_success "Calendar token saved to $TOKEN_FILE 🐮"
+    exit 0
+fi
 
 CHANNEL=$(yt_api GET "$YT_API/channels?part=snippet&mine=true" | jq -r '.items[0].snippet.title // "?"')
-print_success "Logged in as the YouTube channel \"$CHANNEL\". Token saved to $YT_TOKEN_FILE 🐮"
+print_success "Logged in as the YouTube channel \"$CHANNEL\". Token saved to $TOKEN_FILE 🐮"
 if [[ "$CHANNEL" != *[Cc]owsay* ]]; then
     print_error "That doesn't look like the Cowsay channel. Run ./youtube-auth.sh again and pick the channel (brand account) when Google asks"
 fi

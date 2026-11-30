@@ -3,3 +3,4 @@ secrets.sh
 .DS_Store
 youtube-client.json
 youtube-token.json
+gcal-token.json

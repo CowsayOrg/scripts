@@ -6,7 +6,7 @@ Features that came up while building the pipeline and were left for later, with 
 
 | Feature | How | What it needs |
 |---------|-----|---------------|
-| **Thumbnail per episode** (cover with the episode number/title) | `thumbnails.set`, 50 quota units | A verified channel (phone verification). A generator for the image, e.g. ImageMagick on `cow-logo.png`. Today the thumbnails are kept as they are. |
+| **Thumbnail per episode** (cover with the episode number/title) | `thumbnails.set`, 50 quota units | A generator for the image, e.g. ImageMagick on `cowsay-cover-1.png`. The channel can already set thumbnails: `live.sh` sets the plain cover on every live. |
 | **Comment with the links** (site, podcast apps, Discord, Patreon) | `commentThreads.insert`, 50 units | Nothing more. The API **can't pin** a comment, so pinning stays manual. |
 | **Captions on the vertical 📱 stream** | Same as the main video | Its own offset. The vertical stream starts a few seconds apart from the main one, so `yt-align.sh` would have to run against it too. |
 | **Exact chapters on the vertical stream** | Same timestamps, shifted | The same per-video offset. Today it gets the main video's timestamps, which can be a few seconds off. |
@@ -25,6 +25,8 @@ Not possible through the API at all: pinning comments, end screens, cards, monet
 
 | Feature | Notes |
 |---------|-------|
-| **Facebook description** | Still copied to the clipboard by `template-yt.sh`. The Graph API could post it, with a Meta app and a page token. |
+| **`cowsay-live` skill** | A Claude Code skill on top of `live.sh` (like `cowsay-episode`): pick the subjects in plain words, shorten long card names for the title, write a one-line blurb per topic. `live.sh` already has the non-interactive flags it needs (`-s`, `-y`, the `live` gate). |
+| **Facebook post with the cover** | `live.sh` posts a link (YouTube's preview image, which is the cover). A photo post (`/{page}/photos`) would show it bigger, but then the link is only in the text. |
+| **Instagram story** | The API can publish stories for professional accounts (`media_type=STORIES`), e.g. on the day of the live. A link sticker can't be added through the API. |
 | **R2 lock period** | `r2-uploads.sh cleanup` just tries and reports locked files. Reading the bucket's lock rule would need a token with bucket-admin rights. |
 | **Episode 165 on YouTube** | It has a post on the site but no public video on the channel (neither a stream nor an upload), maybe private or deleted. The YouTube scripts can't see it. |

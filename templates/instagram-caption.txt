@@ -1,0 +1,11 @@
+🔴 {{TITLE}}
+📅 {{DATE}}, ora {{TIME}}
+{{#TOPICS}}
+
+Temele săptămânii:
+{{TOPICS}}
+{{/TOPICS}}
+
+Live pe YouTube: cwsy.link/live (link în bio)
+
+#cowsayshow #podcast #tech #live

@@ -81,6 +81,11 @@ This file is gitignored. It holds the Trello credentials and the ElevenLabs API 
 API_KEY="1234"                 # Trello
 TOKEN="123456789abc"           # Trello
 ELEVENLABS_API_KEY="sk_..."    # ElevenLabs speech-to-text
+FB_PAGE_TOKEN="EAA..."         # live.sh: Facebook page token (see 5.13)
+DISCORD_BOT_TOKEN="..."        # live.sh: the Văcuța Discord bot (see 5.13)
+FB_APP_ID="..."                # live.sh: the Văcuța Meta app (see 5.13); FB_PAGE_TOKEN is written by facebook-auth.sh
+FB_APP_SECRET="..."
+GCAL_HOSTS_GUESTS=("host@example.com" ...)    # live.sh: hosts invited to the hosts' calendar event
 ```
 
 ### 2.3 `vars.sh`
@@ -202,6 +207,11 @@ These files are sourced, not executed.
 | `logging.sh` | `prepare_logging <name>` | Creates `.logs/` in the current directory, `cd`s into it, creates `<name>-YYYY-MM-DD-MM-SS.log` and sets its absolute path as `$LOG` |
 | `utils.sh` | `prepare_dir <ep>` | Creates `$COWSAY_DIR/<ep>` if it is missing, `cd`s into it and sets `$EPISODE_DIR` |
 | `transcript.sh` | transcript and LLM helpers | `validate_transcript`, `shift_transcript <in> <out> <offset>`, `transcript_to_text <in> <out>`, `claude_json <prompt> <schema>`, `fill_template <file> NAME value …` (replaces `@@NAME@@`), and the jq time helpers in `$JQ_TIME` (`hms`, `hmsms`, `secs`) |
+| `template.sh` | `render_template <file> NAME=value …` | Fills `{{NAME}}` and the `{{#NAME}}…{{/NAME}}` blocks of the `templates/` files; fails on a placeholder without a value |
+| `trello-api.sh` | `trello_get`, `trello_lists`, `trello_list_by_name`, `trello_list_for_time`, `trello_cards` | The board's lists, the show's list for a date, and its cards with their links. Used by `trello.sh` and `live.sh` |
+| `yt-api.sh` | `yt_api`, `google_api`, `google_access_token`, … | Google OAuth token refresh and API calls, for any token file |
+| `gcal-api.sh` | `gcal_api`, `gcal_api_json`, `gcal_calendar_url` | Google Calendar API, with its own token (`gcal-token.json`) |
+| `live.py` | `times`, `diff` | For `live.sh`: the live's time in every zone it needs, and what differs between an item and what it should be |
 | `vars.sh` | configuration | See [2.3](#23-varssh) |
 | `secrets.sh` | credentials | See [2.2](#22-secretssh) |
 | `providers/*.sh` | `provider_transcribe <audio> <json>` | Transcription adapters. See [5.4](#54-transcription-providers) |
@@ -216,6 +226,10 @@ These files are sourced, not executed.
 ### Step 1: Prepare the topics in Trello (before the show)
 
 Put the topics as cards in the show's list, named after the show date ("Nov 20"), with their links as attachments or in the description. `episode.sh` fetches them after the show by itself (`trello.sh`), so there's nothing to run beforehand.
+
+### Step 1b: Prepare the live (before the show)
+
+Run `./live.sh` once the subjects are on the Trello list. It schedules the YouTube live, posts it on Facebook and adds it to both calendars. See [5.13](#513-livesh-prepare-the-next-live).
 
 ### Step 2: Run the show
 
@@ -598,7 +612,7 @@ It measures the YouTube offset: how many seconds into `raw<ep>.mp3` the YouTube 
 ```
 
 - **Input:** `topics-<ep>.txt`.
-- **Output:** `youtube-<ep>.txt`: a fixed Romanian header, the topics and a footer. It is copied to the clipboard with `pbcopy`.
+- **Output:** `youtube-<ep>.txt`: `templates/live-description.txt` (the Romanian header and footer, shared with `live.sh`) with the topics. It is copied to the clipboard with `pbcopy`.
 
 ### 5.9 `template-md.sh`: website post
 
@@ -702,7 +716,7 @@ Writing to YouTube needs OAuth; an API key can only read.
 2. Set up the **OAuth consent screen** (Google Auth Platform → Branding / Audience):
    - type External;
    - add your account as a test user;
-   - then **Publish app** so it's "In production". In "Testing" mode the login expires after 7 days. An unverified app is fine for your own use; Google shows a warning once at login.
+   - the app stays in **"Testing"**: publishing it needs a privacy policy and terms. So a login lasts 7 days. When a script says the token is expired or revoked, run `./youtube-auth.sh` (and `./youtube-auth.sh -c` for the calendars) again. `live.sh` offers this by itself.
 3. Under **Clients**, create an OAuth client of type **Desktop app**. Download its JSON to `youtube-client.json` in the scripts folder. It's gitignored.
 4. Run `./youtube-auth.sh`. The browser opens; sign in and **choose the Cowsay channel** if Google asks which account or brand account. The refresh token is saved to `youtube-token.json` (gitignored, mode 600), and the script prints the channel it logged in as.
 
@@ -739,6 +753,54 @@ Claude Code's project MCP config. It loads the Trello MCP server (a local `mcp-s
 
 ---
 
+### 5.13 `live.sh`: prepare the next live
+
+Before the show: one run schedules the YouTube live, posts it on the Facebook Page and Instagram, announces it on Discord and adds it to the hosts' and the public Google Calendar.
+
+**Usage**
+
+```bash
+./live.sh                 # next live: next Tuesday 11:00 Vancouver, episode = last streamed + 1
+./live.sh -n              # dry run: shows everything, changes nothing, saves nothing
+./live.sh -e 176 -d 2026-12-08 -t 11:30
+./live.sh -p              # pick the subjects again (a rerun reuses the saved title)
+./live.sh -s "3,1,5" -y   # no questions: these cards in the title, create/update without asking
+./live.sh -T              # no topics block in the description
+./live.sh -k              # list the YouTube stream keys, for YT_LIVE_STREAM_ID
+./live.sh -c              # list the Discord servers, channels and roles the bot sees
+```
+
+**What it does, in order**
+
+1. **Logins.** Checks the YouTube and Calendar tokens, the Facebook page token (and its reach to Instagram) and the Discord bot before anything else. A dead Google token (they expire 7 days after login, see [5.10.3](#5103-youtube-api-setup-once)) is offered a login on the spot. Nothing is created until all of them work.
+2. **Episode and time.** The episode is the last one streamed on YouTube + 1 (a scheduled live that hasn't run yet doesn't count). The time is the next `LIVE_WEEKDAY` at `LIVE_TIME` in `LIVE_TIMEZONE`.
+3. **Subjects.** Lists the cards of the show's Trello list (found by the live's date, like `trello.sh`). You pick up to `LIVE_MAX_TOPICS`, in order, and can edit the title it makes: `Live 175: A, B, C` (`LIVE_TITLE_FORMAT`).
+4. **Preview.** Prints the title, the YouTube description, the Facebook post, the Instagram caption, the Discord message and event, and both calendar texts, then asks to go on. Headless: gate `live`.
+5. **YouTube.** Schedules the broadcast (`YT_LIVE_PRIVACY`, auto start/stop; OBS picks it and binds its stream), sets category, language and tags, adds it to the Lives playlist, and sets `LIVE_COVER` as its thumbnail (once per live, again if the cover file changes; without one YouTube shows the channel banner, cropped). About 250 quota units.
+6. **Facebook.** Posts the short `facebook-post.txt` text (title, day and hour, topics) on the page with the YouTube link as its preview card, published right away. Reruns edit the text.
+7. **cwsy.link/live.** Points `cwsy.link/$LIVE_SHORT_SLUG` at the new live (`cwsy edit`, or `cwsy add` the first time). It's the Instagram bio link, set once in the app, since the API can't edit a bio. It's also the address the Instagram caption names.
+8. **Instagram.** A photo post of the cover with `instagram-caption.txt`. Instagram fetches the image from the live's YouTube thumbnail URL, which is why YouTube comes first. Links in captions aren't clickable, and the API can't edit a caption: a rerun only reports a difference. To change it, edit it in the app, or delete the post and rerun.
+9. **Discord.** The bot posts the announcement in `DISCORD_CHANNEL_ID` (`discord-message.txt`, pinging `DISCORD_MENTION`). The start is written as `<t:…:F>`, so everyone sees it in their own time zone, with a countdown. The YouTube link shows a preview card. With `DISCORD_EVENT=true` it also creates a scheduled event on that server: an external event with the YouTube link as location, `discord-event.txt` as description and the cover as image. People can press "Interested" and Discord reminds them when it starts. Reruns edit both (editing the message doesn't ping again), and an event made by hand with `Live <n>` in its name is reused.
+10. **Calendars.** The hosts' event (`Cowsay Live <n>`, the room link as location, the Trello board and room links, a 30-minute reminder, the hosts invited) and the public one (`🎙️ Cowsay Live <n>: …`, the YouTube link).
+
+**Reruns and things made by hand.** Everything made is saved in `live-<ep>.json`. A rerun compares each item with what it should be now, prints only what differs (title, time, description, location, reminders, missing guests) and asks before updating it in place. So a rerun with another time (`-t`) or other subjects (`-p`) moves everything along. Links and RSVPs stay. Guests are only added, never removed. Before creating, it also looks for a live or event made by hand: an upcoming broadcast with `Live <n>` in the title, or a calendar event that day with `Live <n>` in its title or overlapping the slot with "Cowsay" in it. It offers to use that one instead of making a duplicate (several found: you pick; with `-y`, it stops). The Facebook post is only known by its saved id; its link can't be edited, so for a new link delete the post and rerun.
+
+**Templates** (`templates/`, filled by `template.sh`): `live-description.txt` (YouTube, shared with `template-yt.sh`), `facebook-post.txt`, `instagram-caption.txt`, `discord-message.txt`, `discord-event.txt`, `calendar-hosts.txt`, `calendar-public.txt`. Values: `{{TITLE}} {{EPISODE}} {{DATE}} {{TIME}}` (the audience's day and hour, `SHOW_TIMEZONE`, in Romanian) `{{TOPICS}}` (the list's cards, one `- name` per line) `{{DESCRIPTION}} {{ROOM_URL}} {{TRELLO_BOARD_ID}} {{YOUTUBE_URL}} {{FACEBOOK_URL}} {{EPOCH}}` (the start as a Unix time, for Discord's `<t:{{EPOCH}}:F>`) `{{MENTION}}`. `{{#NAME}}…{{/NAME}}` keeps a block only when NAME isn't empty. A placeholder without a value stops the script, so a typo never gets published.
+
+**Setup (once)**
+
+1. **Google Calendar.** Enable the **Google Calendar API** in the same Google Cloud project as YouTube, then run `./youtube-auth.sh -c` and sign in as **Cowsay Admin**, the owner of both calendars. It saves `gcal-token.json` and checks it can read both. The calendar ids are `GCAL_HOSTS_ID` and `GCAL_PUBLIC_ID` (Calendar settings → the calendar → Integrate calendar).
+2. **Hosts.** Their emails go in `GCAL_HOSTS_GUESTS` in `secrets.sh` (kept out of git).
+3. **Stream key: nothing to do.** OBS, signed in to YouTube, picks the scheduled broadcast (Manage Broadcast → select it) and binds its own stream, so `YT_LIVE_STREAM_ID` stays empty. Only when streaming without OBS's YouTube integration: `./live.sh -k` lists the named keys; put one's id in `YT_LIVE_STREAM_ID`, or `new` for a fresh key per live (printed when it's made).
+4. **Facebook and Instagram.** One Meta app, **Văcuța**, posts on both. It's type Business and stays in Development mode, which is enough for accounts with a role on the app, so no privacy policy or app review is needed.
+   1. Instagram must be a professional account (Creator or Business) linked to the Facebook Page: Page settings → Linked accounts → Instagram.
+   2. The app's `FB_APP_ID` and `FB_APP_SECRET` (developers.facebook.com → the app → App settings → Basic) go in `secrets.sh`.
+   3. `./facebook-auth.sh`: in the Graph API Explorer, pick the app, add `pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish, business_management`, generate a user token (allow the Page and the Instagram account) and paste it (hidden). The script turns it into a Page token that doesn't expire, saves it as `FB_PAGE_TOKEN` in `secrets.sh` (made private), saves `FB_PAGE_ID` and `IG_USER_ID` in `vars.sh`, and checks both. Run it again if the token is ever revoked (a password change, or the app removed from the Page). Until it's set, the posts are skipped.
+5. **Discord.** `live.sh` posts as its own bot, **Văcuța** (not the Cowsay News one), through the REST API only: no gateway, no intents, it doesn't need to be online.
+   1. Its token goes in `secrets.sh` as `DISCORD_BOT_TOKEN` (discord.com/developers → the application → Bot → Reset Token).
+   2. It's invited with exactly the permissions it needs: View Channel, Send Messages, Embed Links, Read Message History (to read its message back on reruns), Mention @everyone, Create Events, Manage Events (to reuse an event someone made by hand). To invite it again: `https://discord.com/oauth2/authorize?client_id=1575337331534209166&scope=bot&permissions=17600776195072`.
+   3. `./live.sh -c` lists the channels and roles it sees. The channel is `DISCORD_CHANNEL_ID` in `vars.sh` (#live). For a role ping instead of `@everyone`, copy its `<@&id>` from that listing into `DISCORD_MENTION`.
+
 ## 6. Raycast integration
 
 `format.sh`, `template-yt.sh`, `template-md.sh`, `publish.sh` and `trello.sh` carry `@raycast.*` header comments, so they can be added as Raycast Script Commands in the `cowsay-audio` package.
@@ -751,6 +813,7 @@ All files below are in `$COWSAY_DIR/<ep>/`, except the post copy, which goes to 
 
 | File | Produced by | Consumed by |
 |------|-------------|-------------|
+| `live-<ep>.json` | `live.sh` | `live.sh` (reruns): date, time, the Trello list, cards, subjects, title, and the id and link of the YouTube live, the Facebook and Instagram posts, the Discord message and event, both calendar events, and the cover's hash (thumbnail and Discord event image) |
 | `trello-<ep>.json` (old: `trello_cards_<ep>.ssv`) | `trello.sh` | `topics.sh` |
 | `youtube-offset-<ep>.txt`, `.info`, `youtube-autosubs-<ep>.*.json3` | `yt-align.sh` | `format.sh`, `youtube-update.sh` |
 | `youtube-captions-<ep>.srt` | `youtube-update.sh` | YouTube |

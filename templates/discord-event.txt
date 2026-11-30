@@ -1,0 +1,6 @@
+Live-ul săptămânal Cowsay Show, pe YouTube: {{YOUTUBE_URL}}
+{{#TOPICS}}
+
+Temele săptămânii:
+{{TOPICS}}
+{{/TOPICS}}

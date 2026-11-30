@@ -9,6 +9,10 @@
 API_KEY="1234"
 TOKEN="123456789abc"
 ELEVENLABS_API_KEY="sk_..."
+FB_APP_ID="..."                               # live.sh, optional: the Văcuța Meta app
+FB_APP_SECRET="..."                           #   ./facebook-auth.sh then adds FB_PAGE_TOKEN
+DISCORD_BOT_TOKEN="..."                       # live.sh, optional: the Văcuța Discord bot
+GCAL_HOSTS_GUESTS=("host@example.com" ...)    # live.sh: hosts invited to the hosts' calendar event
 ```
 5. Visit vars.sh and adjust path to your locations:
   * COWSAY_DIR: where you want to store all the working files, mp3's, csv's, txt's etc.
@@ -68,6 +72,14 @@ After publishing, `youtube-update.sh` sets the episode's YouTube description (wi
 ```
 
 Ideas that were proposed but not built yet are in FUTURE.md.
+
+## Live prep
+Before the show, `live.sh` schedules the live everywhere: it lists the cards of the show's Trello list, you pick up to 3 for the title (`Live 175: A, B, C`), and it creates the YouTube live, a Facebook post linking to it, an Instagram post (cwsy.link/live in the bio follows the live), a Discord announcement and scheduled event, and the events in the hosts' and the public Google Calendar. All of them get the same texts, from `templates/`.
+```bash
+./live.sh -n   # dry run first: shows the texts and what it would create or update
+./live.sh
+```
+Reruns update what changed instead of duplicating, and lives or events made by hand are found and reused. The Google logins last 7 days (the OAuth app stays in Testing); the script offers to log in again when needed. Setup (calendar login, Facebook/Instagram login with `./facebook-auth.sh`, Discord bot) and all the flags: WORKFLOW.md, section 5.13.
 
 ## Logs
 There is an implicit logging system that will safe everything into .logs dir. Cannot be turned or customized for the moment.
