@@ -28,6 +28,12 @@ if [ "${2:-}" = "-v" ]; then
     set -x
 fi
 
+# The next show's Trello list, made once this episode is out (trello-next.sh). A Trello problem never fails the publish.
+SCRIPTS_DIR="${0:A:h}"
+next_trello_list() {
+    "$SCRIPTS_DIR/trello-next.sh" || print_message "Couldn't make the next show's Trello list, run ./trello-next.sh later"
+}
+
 print_message "Preparing to execute the script"
 
 # Check for episode number to be present
@@ -74,6 +80,7 @@ if [ "${PUBLISH_FORCE:-0}" != 1 ] && [ -z "$(git status --porcelain)" ] \
         git push > "$LOG" 2>&1
         print_success "The site sources are pushed to Github 🐮"
     fi
+    next_trello_list
     exit 0
 fi
 
@@ -151,3 +158,5 @@ fi
 git push > "$LOG" 2>&1
 
 print_success "The new episode is pushed to Github 🐮"
+
+next_trello_list

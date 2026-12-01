@@ -210,7 +210,7 @@ These files are sourced, not executed.
 | `utils.sh` | `prepare_dir <ep>` | Creates `$COWSAY_DIR/<ep>` if it is missing, `cd`s into it and sets `$EPISODE_DIR` |
 | `transcript.sh` | transcript and LLM helpers | `validate_transcript`, `shift_transcript <in> <out> <offset>`, `transcript_to_text <in> <out>`, `claude_json <prompt> <schema>`, `fill_template <file> NAME value …` (replaces `@@NAME@@`), and the jq time helpers in `$JQ_TIME` (`hms`, `hmsms`, `secs`) |
 | `template.sh` | `render_template <file> NAME=value …` | Fills `{{NAME}}` and the `{{#NAME}}…{{/NAME}}` blocks of the `templates/` files; fails on a placeholder without a value |
-| `trello-api.sh` | `trello_get`, `trello_lists`, `trello_list_by_name`, `trello_list_for_time`, `trello_cards` | The board's lists, the show's list for a date, and its cards with their links. Used by `trello.sh` and `live.sh` |
+| `trello-api.sh` | `trello_get`, `trello_post`, `trello_lists`, `trello_list_by_name`, `trello_list_for_time`, `trello_cards`, `trello_new_list_pos` | The board's lists, the show's list for a date, its cards with their links, and where a new show list goes. Used by `trello.sh`, `trello-next.sh` and `live.sh` |
 | `yt-api.sh` | `yt_api`, `google_api`, `google_access_token`, … | Google OAuth token refresh and API calls, for any token file |
 | `gcal-api.sh` | `gcal_api`, `gcal_api_json`, `gcal_calendar_url` | Google Calendar API, with its own token (`gcal-token.json`) |
 | `live.py` | `times`, `diff` | For `live.sh`: the live's time in every zone it needs, and what differs between an item and what it should be |
@@ -664,6 +664,8 @@ The Podigee player shows the chapters (Octopod reads `chapter[0..12]` as the sta
 The preview server keeps running until you answer, so the page can be browsed. It's also stopped when the script ends any other way (an `EXIT` trap). `set -x` is on only with `-v`.
 
 **No job control (`set -m`).** An earlier version turned it on to manage the background server. With job control, a `publish.sh` started from `episode.sh` is not in the terminal's foreground, and macOS stops it (`SIGTTIN`, state `T` in `ps`) as soon as it reads the answer. The run then hangs with no prompt, as happened with episode 174. Don't add it back. Background jobs and `kill` work without it.
+
+**Next show's Trello list.** At the end (also when there was nothing to publish), it runs `./trello-next.sh`, which makes the list for the next live (`LIVE_WEEKDAY` at `LIVE_TIME` in `LIVE_TIMEZONE`, like `live.sh`), named like `Dec 8`, first among the show lists. It does nothing when a list for that date already exists, and a Trello error only prints a message: the publish still succeeds. Run it by hand with `./trello-next.sh [-d YYYY-MM-DD] [-n]` (`-n`: only say what it would make).
 
 ### 5.10.1 `youtube-update.sh`: update the YouTube videos
 
