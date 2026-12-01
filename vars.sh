@@ -63,7 +63,7 @@ LIVE_TIMEZONE="America/Vancouver"  # the live's own clock (SHOW_TIMEZONE stays f
 LIVE_DURATION_MIN=60
 LIVE_MAX_TOPICS=3                  # subjects in the title: Live <n>: A, B, C
 LIVE_TITLE_FORMAT='Live {{EPISODE}}: {{SUBJECTS}}'
-LIVE_ROOM_URL="https://live.cowsay.show/?room=live&s&sticky&l&sl&q&avatar&trb=2000&comp&eq&sharperscreen&screensharebitrate=3500&screensharefps=30&sticky&permaid"
+LIVE_ROOM_URL="https://cwsy.link/studio"   # redirects to live.cowsay.show/?room=live&…; change the target with: cwsy edit --url '<url>' studio
 LIVE_COVER="$COWSAY_DIR/cowsay-cover-1.png"   # YouTube live thumbnail: 16:9, PNG or JPEG (over 2 MB is shrunk)
 LIVE_TEMPLATES_DIR="${0:A:h}/templates"
 LIVE_TEMPLATE_DESC="$LIVE_TEMPLATES_DIR/live-description.txt"        # YouTube (and {{DESCRIPTION}} in the Facebook post)
