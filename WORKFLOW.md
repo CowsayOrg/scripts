@@ -510,7 +510,7 @@ It tries each step in order and stops at the first that finds a point:
 |---|--------|-----|
 | 1 | `marker` | Finds the **last** word in `CUT_MARKERS` (default `cut`, case and punctuation ignored) within the first `CUT_SEARCH_WINDOW` seconds. The candidate is the start of the next word |
 | 2 | `greeting` | Sends the first `CUT_SEARCH_WINDOW` seconds, as `[seconds] speaker: text` lines, to Claude (`prompts/cut.md`). Claude returns the start of the on-air greeting with a verbatim quote and a confidence, and the answer is snapped to the nearest segment start |
-| 3 | snap | Runs `ffmpeg silencedetect=noise=-35dB:d=0.3` over the 8 s before the candidate and moves the cut into the last silence before the first word, keeping `CUT_PAD` seconds of it |
+| 3 | snap | Runs `ffmpeg silencedetect=noise=-35dB:d=0.3` over the 8 s before the candidate and moves the cut into the last silence before the first word, keeping `CUT_PAD` seconds of it. With a marker, the cut never goes before the marker word's end: when the marker and the greeting are too close for a silence (episode 175: 0.34 s), it goes to the middle of the quietest 25 ms between them (`astats` RMS), so the marker doesn't leak into the episode |
 | 4 | `default` | Uses `CUT_DEFAULT` with a warning |
 
 At the audio preview you can override the cut with a number of seconds, which is recorded with method `manual`.

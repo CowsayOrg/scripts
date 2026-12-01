@@ -9,7 +9,9 @@
 #   cut-<ep>.info  how it was found: <method><TAB><evidence>
 #
 # Order: spoken marker (CUT_MARKERS) -> greeting found by the LLM -> CUT_DEFAULT.
-# The chosen point is then moved back into the silence just before the first word.
+# The chosen point is then moved back into the silence just before the first word, but never before
+# the end of the marker: when the marker and the greeting are too close for a silence, the cut goes to
+# the quietest moment between them.
 
 SCRIPTS_DIR="${0:A:h}"
 cd "$SCRIPTS_DIR"
@@ -66,7 +68,7 @@ find_marker() {
             $hits[-1] as $h
             | ($w[$h + 1:] | map(select(.start >= $w[$h].end)) | first) as $next
             | if $next == null then empty
-              else "\($next.start)\t\"\($w[$h].text)\" at \($w[$h].start)s, then: \([ $w[$h + 1:][:8][].text ] | join(" "))"
+              else "\($next.start)\t\($w[$h].end)\t\"\($w[$h].text)\" at \($w[$h].start)s, then: \([ $w[$h + 1:][:8][].text ] | join(" "))"
               end
           end
     ' "$TRANSCRIPT"
@@ -103,12 +105,31 @@ find_greeting() {
     quote=$(jq -r '.quote' <<< "$answer")
     confidence=$(jq -r '.confidence' <<< "$answer")
     start=$(jq -r --argjson t "$start" '[ .segments[].start ] | min_by(. - $t | fabs)' "$TRANSCRIPT")
-    print -r -- "$start"$'\t'"$confidence confidence: \"$quote\""
+    print -r -- "$start"$'\t-\t'"$confidence confidence: \"$quote\""
 }
 
-# 3. Snap: move the point back into the silence right before the first word
+# quietest_point <from> <to>: the middle of the quietest 25 ms between the two times (seconds).
+# Decoding starts 0.5 s earlier: right after a seek the mp3 decoder outputs digital silence.
+quietest_point() {
+    local from=$1 to=$2 lead
+    if (( to - from < 0.05 )); then
+        printf "%.3f" $(( (from + to) / 2 ))
+        return
+    fi
+    (( lead = from > 0.5 ? 0.5 : from ))
+    ffmpeg -nostdin -hide_banner -nostats -ss "$(( from - lead ))" -t "$(( to - from + lead ))" -i "$RAW" \
+           -af "aresample=44100,asetnsamples=n=1102:p=0,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level" \
+           -f null - 2>&1 \
+        | awk -v from="$from" -v to="$to" -v lead="$lead" '
+            /pts_time:/ { sub(/.*pts_time:/, ""); t = $1 + 0 }
+            /RMS_level=/ { sub(/.*RMS_level=/, ""); v = ($1 == "-inf") ? -999 : $1 + 0
+                           if (t >= lead && t + 0.025 <= lead + to - from && (best == "" || v < min)) { min = v; best = t } }
+            END { c = (best == "") ? (from + to) / 2 : from - lead + best + 0.0125; printf "%.3f", c }'
+}
+
+# 3. Snap: move the point back into the silence right before the first word, not before <floor> (the marker's end)
 snap_to_silence() {
-    local t=$1 from len out rel s_start s_end cut
+    local t=$1 floor=${2:-} from len out rel s_start s_end cut
     (( from = t > 8 ? t - 8 : 0 ))
     (( len = t - from + 0.2 ))
     out=$(ffmpeg -nostdin -hide_banner -nostats -ss "$from" -t "$len" -i "$RAW" \
@@ -126,6 +147,9 @@ snap_to_silence() {
         (( cut = t - CUT_PAD ))
     fi
     (( cut < 0 )) && cut=0
+    if [ -n "$floor" ] && (( cut < floor )); then
+        cut=$(quietest_point "$floor" "$t")
+    fi
     printf "%.3f" "$cut"
 }
 
@@ -139,9 +163,9 @@ else
 fi
 
 if [ -n "$METHOD" ]; then
-    CANDIDATE=${RESULT%%$'\t'*}
-    EVIDENCE=${RESULT#*$'\t'}
-    CUT=$(snap_to_silence "$CANDIDATE")
+    IFS=$'\t' read -r CANDIDATE FLOOR EVIDENCE <<< "$RESULT"
+    [ "$FLOOR" = - ] && FLOOR=""
+    CUT=$(snap_to_silence "$CANDIDATE" "$FLOOR")
 else
     METHOD="default"
     EVIDENCE="nothing detected, using CUT_DEFAULT"
