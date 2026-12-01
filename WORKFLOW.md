@@ -122,6 +122,8 @@ GCAL_HOSTS_GUESTS=("host@example.com" ...)    # live.sh: hosts invited to the ho
 | `YT_LANGUAGE` | Video and caption language (`ro`) |
 | `YT_BASE_TAGS` | Tags every episode gets, before the topic titles |
 | `YT_CAPTION_NAME` | Name of our caption track, so reruns find it |
+| `YT_PRE_SHOW_TITLE` | First YouTube chapter when the video still has the pre-show (`Pre show`) |
+| `YT_EDIT_TOLERANCE` | Seconds the video's duration may change before `yt-align.sh` treats it as edited (`5`) |
 | `YT_ALIGN_MIN_MATCHES` | Words `yt-align.sh` needs to trust a measured offset (`30`) |
 | `TRELLO_BOARD_ID` | The Trello board with the show lists (`KOfBQFVg`) |
 | `TRELLO_LINK_EXCLUDE` | Regexes of links never published (Google Docs/Drive, `chatgpt.site`, Trello uploads) |
@@ -586,7 +588,7 @@ An existing `Records-<ep>.csv`, for example a manual export, is kept unless `-r`
 
 | File | Content |
 |------|---------|
-| `topics-<ep>.txt` | YouTube list on the **YouTube timeline**: Records time + cut (`cut-<ep>.txt`) − YouTube offset (`youtube-offset-<ep>.txt`, from `yt-align.sh`), rounded; Intro is always `00:00:00`, as YouTube chapters require. Without an offset file the video is assumed to start with the raw audio. Old `HH:MM:SS` cut files from the manual era are read as seconds; without an offset file they shift nothing, as before |
+| `topics-<ep>.txt` | YouTube list on the **YouTube timeline**: Records time + cut (`cut-<ep>.txt`) − YouTube offset (`youtube-offset-<ep>.txt`, from `yt-align.sh`), rounded. When the video starts at least 10 s before the Intro (it isn't cut, so it still has the pre-show), the first line is `00:00:00 - Pre show` (`$YT_PRE_SHOW_TITLE`) and the Intro gets its real time; otherwise the Intro is `00:00:00`, as YouTube chapters require. Without an offset file the video is assumed to start with the raw audio. Old `HH:MM:SS` cut files from the manual era are read as seconds; without an offset file they shift nothing, as before |
 | `topics-<ep>.md` | Website bullet list |
 | `chapters-<ep>.yml` | Octopod chapter lines `  - 'HH:MM:SS.mmm Title'` (podcast time, sorted; `'` doubled for YAML) |
 
@@ -595,13 +597,14 @@ An existing `Records-<ep>.csv`, for example a manual export, is kept unless `-r`
 ### 5.7.1 `yt-align.sh`: where the YouTube video starts
 
 ```bash
-./yt-align.sh -e <episode> [-r] [-v]
+./yt-align.sh -e <episode> [-r] [-d <seconds>] [-v]
 ```
 
 It measures the YouTube offset: how many seconds into `raw<ep>.mp3` the YouTube video starts.
 - **With captions:** it downloads YouTube's automatic Romanian captions with yt-dlp (free, no login) and matches words that occur only once in both them and `transcript-<ep>.raw.json`. The offset is the median time difference. It's trusted with at least `$YT_ALIGN_MIN_MATCHES` (30) matches, 80% of them within 2 s of the median. Episode 142: 489 of 492 words, 171.239 s.
 - **Without captions:** YouTube adds them a while after the stream. It then falls back to the difference in duration, if that's over 15 s, and otherwise to 0. Run it again with `-r` once YouTube has captions.
-- **Output:** `youtube-offset-<ep>.txt` (seconds, `%.3f`) and `youtube-offset-<ep>.info` (method and evidence). It's reused unless `-r` is given.
+- **After an edit on YouTube:** `-d` is the video's current duration (`youtube-update.sh` passes it). If it differs from `duration` in `stream-<ep>.json` by more than `$YT_EDIT_TOLERANCE` (5 s), the video was trimmed in YouTube Studio: the new duration is saved and the offset measured again. Automatic captions that still run past the new end are from before the edit and are ignored. Without usable captions, it assumes everything was cut from the start: new offset = old offset + how much shorter the video got (method `trim`). Run it again with `-r` once YouTube has new captions to measure it exactly.
+- **Output:** `youtube-offset-<ep>.txt` (seconds, `%.3f`) and `youtube-offset-<ep>.info` (method and evidence). It's reused unless `-r` is given or the video was edited.
 
 ### 5.8 `template-yt.sh`: YouTube/Facebook description
 
@@ -682,6 +685,7 @@ The title is left as it is on YouTube, unless `-t "<title>"` is given: the main 
 
 - **Review first:** it shows a diff between what's on YouTube and what's proposed, then asks y/[n]. Nothing is written without a `y`.
 - **Flags:** `-n` is a dry run; without the login it shows the proposed content only. `-r` replaces our caption track if it's already there. Without `-r`, an existing track is kept.
+- **Edited videos:** if you trim the video in YouTube Studio (say, cut off the pre-show), run `./youtube-update.sh -e <ep>` again once YouTube has processed the edit. It notices the new duration, measures the offset again (`yt-align.sh -d`), rebuilds `topics-<ep>.txt` and `youtube-<ep>.txt` (`format.sh`, `template-yt.sh`: the `Pre show` chapter goes away when the video now starts at the Intro), and replaces our captions, as if `-r` were given. A dry run (`-n`) rebuilds these local files too, but changes nothing on YouTube.
 - **Before the one-time setup:** it prints a note and exits 0, so `episode.sh` keeps working.
 - **Quota:** about 600 of the 10,000 daily units per episode: 50 per video update, 51 for the playlist, 450 for the captions.
 

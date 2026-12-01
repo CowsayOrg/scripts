@@ -47,6 +47,8 @@ YT_CATEGORY_ID=28                               # Science & Technology
 YT_LANGUAGE="ro"
 YT_BASE_TAGS=("cowsay" "cowsay show" "podcast" "tech" "știri tech" "AI" "live")
 YT_CAPTION_NAME="Transcript Cowsay"             # our caption track, so reruns can find it
+YT_PRE_SHOW_TITLE="Pre show"                    # format.sh: first chapter when the video isn't cut at the Intro
+YT_EDIT_TOLERANCE=5                             # yt-align.sh: seconds the video's duration may change before it counts as edited
 YT_ALIGN_MIN_MATCHES=30                         # yt-align.sh: words needed to trust the measured offset
 SHOW_TIMEZONE="Europe/Chisinau"   # the post date is the stream's date in this time zone
 

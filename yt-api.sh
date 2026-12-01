@@ -85,11 +85,20 @@ yt_api_json() {
     yt_api "$1" "$2" -H "Content-Type: application/json" --data-binary "$3"
 }
 
-# yt_video <id>: prints the video resource with snippet and status
+# yt_video <id>: prints the video resource with snippet, status and contentDetails (same quota)
 yt_video() {
     local r
-    r=$(yt_api GET "$YT_API/videos?part=snippet,status&id=$1") || return 1
+    r=$(yt_api GET "$YT_API/videos?part=snippet,status,contentDetails&id=$1") || return 1
     jq '.items[0] // empty' <<< "$r"
+}
+
+# iso_seconds <ISO 8601 duration>: PT1H7M33S -> 4053
+iso_seconds() {
+    local h=0 m=0 s=0
+    [[ "$1" =~ '([0-9]+)H' ]] && h=$match[1]
+    [[ "$1" =~ '([0-9]+)M' ]] && m=$match[1]
+    [[ "$1" =~ '([0-9]+)S' ]] && s=$match[1]
+    print -r -- $(( h * 3600 + m * 60 + s ))
 }
 
 # yt_in_playlist <playlist> <video>: true if the video is already in the playlist

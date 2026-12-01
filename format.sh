@@ -100,6 +100,13 @@ else
 fi
 typeset -i OFFSET=$(printf "%.0f" $(( CUT - YT_OFFSET )))    # typeset -i turns "-0" into 0
 
+# The video starts OFFSET s before the podcast's Intro: when that is long enough for a YouTube chapter
+# (10 s), it is the pre-show, chaptered on its own; otherwise the Intro starts at 00:00:00
+PRE_SHOW=false
+if (( OFFSET >= 10 )); then
+    PRE_SHOW=true
+fi
+
 # to_seconds HH:MM:SS -> seconds
 to_seconds() {
     local h m s
@@ -116,6 +123,10 @@ SQ="'"
 
 print_message "Processing the file"
 
+if [ "$PRE_SHOW" = true ]; then
+    echo "00:00:00 - $YT_PRE_SHOW_TITLE" >> "$YOUTUBE_TOPICS_FILE"
+fi
+
 while IFS=¬ read -r col1 col2 col3
 do
     TIME=${col1:0:-4}
@@ -124,7 +135,7 @@ do
     fi
 
     VIDEO_SECONDS=$(( $(to_seconds "$TIME") + OFFSET ))
-    if [ "$col2" = "Intro" ] || (( VIDEO_SECONDS < 0 )); then
+    if { [ "$col2" = "Intro" ] && [ "$PRE_SHOW" = false ]; } || (( VIDEO_SECONDS < 0 )); then
         VIDEO_SECONDS=0    # YouTube chapters need the first timestamp at 00:00:00
     fi
     VIDEO_TIME=$(to_hms $VIDEO_SECONDS)

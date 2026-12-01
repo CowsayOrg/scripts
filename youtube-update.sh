@@ -8,6 +8,10 @@
 #   -n  dry run: show what would change, change nothing (works without the YouTube login too)
 #   -r  replace our caption track if it is already there
 #
+# When the video was edited on YouTube since the offset was measured (trimmed in YouTube Studio: its
+# duration changed), the offset is measured again (yt-align.sh -d), the chapters and the description are
+# rebuilt (format.sh, template-yt.sh) and our captions are replaced, so all of them follow the edit.
+#
 # Inputs (in $COWSAY_DIR/<ep>/):
 #   stream-<ep>.json          the stream ids (stream.sh)
 #   youtube-<ep>.txt          the description (template-yt.sh)
@@ -87,6 +91,31 @@ MAIN_ID=$(jq -r '.id' "$STREAM_FILE")
 VERTICAL_ID=$(jq -r '.vertical_id // empty' "$STREAM_FILE")
 if [ -z "$VERTICAL_ID" ]; then    # stream-<ep>.json from before the vertical id was saved
     VERTICAL_ID=$(streams_json | jq -r --argjson ep "$EP" '[ .[] | select(.vertical and .number == $ep) ] | first | .id // empty')
+fi
+
+##################################################################################
+# Edited on YouTube? Then the timestamps and captions follow the new timeline
+
+MAIN_VIDEO=""
+if [ "$CONFIGURED" = true ]; then
+    MAIN_VIDEO=$(yt_video "$MAIN_ID")
+    if [ -z "$MAIN_VIDEO" ]; then
+        print_error "Video $MAIN_ID not found, or this channel can't edit it"
+        exit 1
+    fi
+    YT_SECONDS=$(iso_seconds "$(jq -r '.contentDetails.duration // ""' <<< "$MAIN_VIDEO")")
+    if (( YT_SECONDS > 0 )) && [ -s "$OFFSET_FILE" ] && [ -s "$RECORDS" ]; then
+        OLD_OFFSET=$(< "$OFFSET_FILE")
+        ( cd "$SCRIPTS_DIR" && ./yt-align.sh -e "$EP" -d "$YT_SECONDS" )
+        if [ "$(< "$OFFSET_FILE")" != "$OLD_OFFSET" ]; then
+            print_message "The YouTube offset moved from $OLD_OFFSET s to $(< "$OFFSET_FILE") s: rebuilding the chapters and the description, replacing the captions"
+            ( cd "$SCRIPTS_DIR" && ./format.sh "$EP" && ./template-yt.sh "$EP" ) >> "$LOG" 2>&1 || {
+                print_error "Could not rebuild the description, see $LOG"
+                exit 1
+            }
+            REPLACE_CAPTIONS=true
+        fi
+    fi
 fi
 
 ##################################################################################
@@ -181,11 +210,6 @@ if [ "$CONFIGURED" = false ]; then
     exit 0
 fi
 
-MAIN_VIDEO=$(yt_video "$MAIN_ID")
-if [ -z "$MAIN_VIDEO" ]; then
-    print_error "Video $MAIN_ID not found, or this channel can't edit it"
-    exit 1
-fi
 MAIN_NEW=$(snippet "$MAIN_VIDEO" "$MAIN_DESCRIPTION" "$NEW_TITLE")
 MAIN_CHANGED=false
 print_message "=== Main video https://youtu.be/$MAIN_ID ==="
