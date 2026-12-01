@@ -336,8 +336,10 @@ fi
 # DATE and TIME are the audience's (SHOW_TIMEZONE, in Romanian). The links are empty until they exist.
 render() {
     render_template "$1" "TITLE=$TITLE" "EPISODE=$EPISODE" "DATE=$(t date_ro)" "TIME=$(t time_ro)" "TOPICS=$TOPICS" \
-        "DESCRIPTION=${DESCRIPTION:-}" "ROOM_URL=$LIVE_ROOM_URL" "TRELLO_BOARD_ID=$TRELLO_BOARD_ID" \
-        "YOUTUBE_URL=${2:-}" "FACEBOOK_URL=${3:-}" "EPOCH=$(t epoch)" "MENTION=$DISCORD_MENTION"
+        "DESCRIPTION=${DESCRIPTION:-}" "ROOM_URL=$LIVE_ROOM_URL" "DIRECTOR_URL=$LIVE_DIRECTOR_URL" \
+        "TRELLO_URL=$LIVE_TRELLO_URL" "TRELLO_BOARD_ID=$TRELLO_BOARD_ID" \
+        "YOUTUBE_URL=${2:-}" "FACEBOOK_URL=${3:-}" "EPOCH=$(t epoch)" "MENTION=$DISCORD_MENTION" \
+        "LIVE_URL=$( [ -n "$LIVE_SHORT_SLUG" ] && print -r -- "https://cwsy.link/$LIVE_SHORT_SLUG" || print -r -- "${2:-}" )"
 }
 render_title() { render_template =(print -r -- "$1") "TITLE=$TITLE" "EPISODE=$EPISODE"; }
 

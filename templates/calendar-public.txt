@@ -1,1 +1,1 @@
-Youtube Stream: {{YOUTUBE_URL}}
+Youtube Stream: {{LIVE_URL}}

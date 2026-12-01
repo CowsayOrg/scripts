@@ -1,2 +1,3 @@
-https://trello.com/b/{{TRELLO_BOARD_ID}}
-{{ROOM_URL}}
+Live Room: {{ROOM_URL}}
+Trello: {{TRELLO_URL}}
+Control Room: {{DIRECTOR_URL}}

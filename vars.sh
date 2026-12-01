@@ -64,6 +64,8 @@ LIVE_DURATION_MIN=60
 LIVE_MAX_TOPICS=3                  # subjects in the title: Live <n>: A, B, C
 LIVE_TITLE_FORMAT='Live {{EPISODE}}: {{SUBJECTS}}'
 LIVE_ROOM_URL="https://cwsy.link/studio"   # redirects to live.cowsay.show/?room=live&…; change the target with: cwsy edit --url '<url>' studio
+LIVE_DIRECTOR_URL="https://cwsy.link/director"   # redirects to live.cowsay.show/?director=live (the control room)
+LIVE_TRELLO_URL="https://cwsy.link/trello"       # redirects to the TRELLO_BOARD_ID board
 LIVE_COVER="$COWSAY_DIR/cowsay-cover-1.png"   # YouTube live thumbnail: 16:9, PNG or JPEG (over 2 MB is shrunk)
 LIVE_TEMPLATES_DIR="${0:A:h}/templates"
 LIVE_TEMPLATE_DESC="$LIVE_TEMPLATES_DIR/live-description.txt"        # YouTube (and {{DESCRIPTION}} in the Facebook post)
@@ -74,8 +76,9 @@ LIVE_TEMPLATE_CAL_HOSTS="$LIVE_TEMPLATES_DIR/calendar-hosts.txt"
 LIVE_TEMPLATE_CAL_PUBLIC="$LIVE_TEMPLATES_DIR/calendar-public.txt"
 LIVE_CAL_HOSTS_TITLE='Cowsay Live {{EPISODE}}'
 LIVE_CAL_PUBLIC_TITLE='🎙️ Cowsay {{TITLE}}'
-# Template values: TITLE EPISODE DATE TIME (audience's, SHOW_TIMEZONE, Romanian) TOPICS DESCRIPTION ROOM_URL
-# TRELLO_BOARD_ID YOUTUBE_URL FACEBOOK_URL (the links are empty in the description: they don't exist yet)
+# Template values: TITLE EPISODE DATE TIME (audience's, SHOW_TIMEZONE, Romanian) TOPICS DESCRIPTION ROOM_URL DIRECTOR_URL
+# TRELLO_URL TRELLO_BOARD_ID YOUTUBE_URL FACEBOOK_URL (the links are empty in the description: they don't exist yet)
+# LIVE_URL (cwsy.link/<LIVE_SHORT_SLUG>, or the YouTube link when LIVE_SHORT_SLUG is "")
 # EPOCH (the start, for Discord's <t:EPOCH:F>, shown in each reader's own time) MENTION (DISCORD_MENTION)
 
 # YouTube live (liveBroadcasts)
