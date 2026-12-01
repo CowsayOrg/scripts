@@ -74,7 +74,7 @@ After publishing, `youtube-update.sh` sets the episode's YouTube description (wi
 Ideas that were proposed but not built yet are in FUTURE.md.
 
 ## Live prep
-Before the show, `live.sh` schedules the live everywhere: it lists the cards of the show's Trello list, you pick up to 3 for the title (`Live 175: A, B, C`), and it creates the YouTube live, a Facebook post linking to it, an Instagram post (cwsy.link/live in the bio follows the live), a Discord announcement and scheduled event, and the events in the hosts' and the public Google Calendar. All of them get the same texts, from `templates/`.
+Before the show, `live.sh` schedules the live everywhere: it lists the cards of the show's Trello list, you pick up to 3 for the title (`Live 175: A, B, C`), and it creates the YouTube live, a Facebook post linking to it, an Instagram post (cwsy.link/live in the bio follows the live), a Discord announcement and scheduled event, and the events in the hosts' and the public Google Calendar. All of them get the same texts, from `templates/`. If the Trello list or its cards aren't there yet, the live is still made, titled `Live 175` with no topics and no Instagram post; rerun `./live.sh` once the cards are in to pick the subjects, update everything else and post on Instagram.
 ```bash
 ./live.sh -n   # dry run first: shows the texts and what it would create or update
 ./live.sh

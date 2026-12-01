@@ -11,6 +11,8 @@
 #   -e  episode number. Default: the last episode streamed on YouTube + 1
 #   -d  date of the live, -t its time (in LIVE_TIMEZONE). Default: the next LIVE_WEEKDAY at LIVE_TIME
 #   -s  the cards to put in the title, by their number in the list, in order (no question asked)
+#       No list or no cards yet: the live is made titled LIVE_TITLE_FORMAT_NO_SUBJECTS ("Live <n>") without the
+#       Instagram post, and the next rerun picks the subjects and updates everything (and posts on Instagram).
 #   -p  pick the subjects again (a rerun reuses the saved ones)
 #   -T  no topics block in the description
 #   -y  don't ask: create, and update what differs (an ambiguous match still stops)
@@ -279,15 +281,42 @@ print_message "Live $EPISODE: $(t when_live), $(t when_audience)"
 # Subjects and title
 
 TITLE=$(state_get .title)
+NO_SUBJECTS=false PICKING=false COUNT=0
 if [ -z "$TITLE" ] || [ "$REPICK" = true ] || [ -n "$PICKS" ]; then
+    PICKING=true
     LIST=$(trello_list_for_time "$(trello_lists)" "$(t epoch)" "$LIVE_TIMEZONE")
     if [ -z "$LIST" ]; then
-        print_error "No Trello list for $(t date) on the board (named like \"$(TZ=$LIVE_TIMEZONE date -r "$(t epoch)" '+%b %-d')\")"
-        exit 1
+        WHY="No Trello list for $(t date) on the board (named like \"$(TZ=$LIVE_TIMEZONE date -r "$(t epoch)" '+%b %-d')\")"
+    else
+        CARDS=$(trello_cards "$LIST")
+        COUNT=$(jq '.cards | length' <<< "$CARDS")
+        WHY="The Trello list \"$(jq -r .name <<< "$LIST")\" has no cards"
     fi
-    CARDS=$(trello_cards "$LIST")
-    COUNT=$(jq '.cards | length' <<< "$CARDS")
-    (( COUNT > 0 )) || { print_error "The Trello list \"$(jq -r .name <<< "$LIST")\" has no cards"; exit 1; }
+fi
+
+# No topics yet: the live is made with a title without subjects, which isn't saved, so the next rerun goes back
+# to Trello and puts the subjects in the title and texts. Instagram waits for that run: its caption can't be edited.
+if [ "$PICKING" = true ] && (( COUNT == 0 )); then
+    [ -z "$PICKS" ] || { print_error "$WHY, nothing to pick with -s"; exit 1; }
+    NO_SUBJECTS=true
+    PLACEHOLDER=$(render_template =(print -r -- "$LIVE_TITLE_FORMAT_NO_SUBJECTS") "EPISODE=$EPISODE")
+    TITLE="$PLACEHOLDER"
+    print_message "$WHY: making the live without subjects, as \"$TITLE\""
+    print_message "Rerun once the cards are in: it puts the subjects in the title and texts, and posts on Instagram"
+    if interactive; then
+        print_message "Edit the title if needed (Enter to keep; a changed title is kept on reruns, -p to pick again):"
+        vared -p "Title: " TITLE < /dev/tty
+    fi
+    if [ "$TITLE" = "$PLACEHOLDER" ]; then
+        state_set .title null
+    else
+        NO_SUBJECTS=false
+        state_set .title "$(jq -Rn --arg t "$TITLE" '$t')"
+    fi
+    state_set .cards '[]'
+    state_set .subjects '[]'
+    CARD_NAMES='[]'
+elif [ "$PICKING" = true ]; then
     print_message "Trello list \"$(jq -r .name <<< "$LIST")\":"
     jq -r '.cards | to_entries[] | "  \(.key + 1). \(.value.name)\(if (.value.links | length) > 0 then "  (\(.value.links | length) link\(if (.value.links | length) > 1 then "s" else "" end))" else "" end)"' <<< "$CARDS"
 
@@ -358,7 +387,9 @@ if [ "$FB_OK" != skip ]; then
     print_message "=== Facebook post (with the YouTube link) ==="
     print -r -- "$FB_MESSAGE"
 fi
-if [ "$IG_OK" != skip ]; then
+if [ "$IG_OK" != skip ] && [ "$NO_SUBJECTS" = true ]; then
+    print_message "=== Instagram post: waits for the subjects ==="
+elif [ "$IG_OK" != skip ]; then
     print_message "=== Instagram post (the cover, from the live's YouTube thumbnail) ==="
     print -r -- "$IG_CAPTION"
 fi
@@ -822,7 +853,10 @@ fi
 
 if [ "$FB_OK" = true ]; then facebook_step; fi
 [ -z "$LIVE_SHORT_SLUG" ] || [ "$YT_URL" = "<YouTube link>" ] || short_link_step
-if [ "$IG_OK" = true ]; then instagram_step; fi
+if [ "$IG_OK" = true ]; then
+    if [ "$NO_SUBJECTS" = true ]; then print_message "Instagram waits for the subjects (its caption can't be edited): rerun once they're in Trello"
+    else instagram_step; fi
+fi
 if [ "$DISCORD_OK" = true ]; then discord_step; fi
 if [ -z "$FB_URL" ] && [ "$DRY_RUN" = true ] && [ "$FB_OK" = true ]; then FB_URL="<Facebook link>"; fi
 

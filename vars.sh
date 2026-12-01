@@ -63,6 +63,7 @@ LIVE_TIMEZONE="America/Vancouver"  # the live's own clock (SHOW_TIMEZONE stays f
 LIVE_DURATION_MIN=60
 LIVE_MAX_TOPICS=3                  # subjects in the title: Live <n>: A, B, C
 LIVE_TITLE_FORMAT='Live {{EPISODE}}: {{SUBJECTS}}'
+LIVE_TITLE_FORMAT_NO_SUBJECTS='Live {{EPISODE}}'   # when Trello has no cards yet; a rerun puts the subjects in
 LIVE_ROOM_URL="https://cwsy.link/studio"   # redirects to live.cowsay.show/?room=live&…; change the target with: cwsy edit --url '<url>' studio
 LIVE_DIRECTOR_URL="https://cwsy.link/director"   # redirects to live.cowsay.show/?director=live (the control room)
 LIVE_TRELLO_URL="https://cwsy.link/trello"       # redirects to the TRELLO_BOARD_ID board
