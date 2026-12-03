@@ -26,6 +26,7 @@ SCRIPTS_DIR="${0:A:h}"
 . ./utils.sh
 . ./transcript.sh
 . ./r2.sh
+. ./obs-recording.sh
 
 prepare_raw() {
     if [ -f "$RAW" ] && [ "$REWRITE" = false ]; then
@@ -36,9 +37,14 @@ prepare_raw() {
         print_message "Using the existing $RAW"
         return 0
     fi
-    rm -f "$RAW"
+    rm -f "$RAW" "$RAW.obs"
 
-    if [ -n "$FILE_SOURCE" ] && [[ "${(L)FILE_SOURCE:e}" == mp3 ]]; then
+    if [ -n "$FILE_SOURCE" ] && obs_covers "$FILE_SOURCE" "$STREAM_FILE"; then
+        check_ffmpeg
+        print_message "Taking the stream's part of the OBS recording ${FILE_SOURCE:t}, and up to $OBS_TAIL s after it"
+        obs_extract "$FILE_SOURCE" "$STREAM_FILE" "$RAW"
+        print -r -- "${FILE_SOURCE:t}" > "$RAW.obs"
+    elif [ -n "$FILE_SOURCE" ] && [[ "${(L)FILE_SOURCE:e}" == mp3 ]]; then
         cp "$FILE_SOURCE" "$RAW"
     elif [ -n "$FILE_SOURCE" ]; then
         # video or another audio format: keep only the audio, as mp3

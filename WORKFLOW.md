@@ -119,6 +119,8 @@ GCAL_HOSTS_GUESTS=("host@example.com" ...)    # live.sh: hosts invited to the ho
 | `STREAM_SEARCH_DEPTH` | How many of the latest streams are listed (`150`, two per episode) |
 | `AUDIO_SEARCH_DIRS` | Where `find-audio.sh` looks for recordings besides the episode folder (`~/Downloads`) |
 | `AUDIO_DURATION_TOLERANCE` | Seconds a found recording may differ from the stream duration (`30`) |
+| `OBS_RECORDINGS_DIR` | Where OBS saves its recordings (`$COWSAY_DIR/obs-recordings`) |
+| `OBS_TAIL` | Seconds of an OBS recording used after the stream's end (`600`) |
 | `YT_CLIENT_FILE`, `YT_TOKEN_FILE` | OAuth client and token for the YouTube API (`youtube-client.json`, `youtube-token.json`, gitignored) |
 | `YT_LIVES_PLAYLIST` | The "Lives" playlist id |
 | `YT_CATEGORY_ID` | YouTube category (`28`, Science & Technology) |
@@ -370,11 +372,14 @@ Prints the recording's path, or nothing if there is none, in which case it's dow
 
 1. `raw<ep>.mp3` from an earlier run.
 2. Any other audio or video file in the episode folder (generated files excluded).
-3. `$AUDIO_SEARCH_DIRS` (`~/Downloads`). A file matches if its name either:
+3. The OBS recording in `$OBS_RECORDINGS_DIR` that covers the stream (see below).
+4. `$AUDIO_SEARCH_DIRS` (`~/Downloads`). A file matches if its name either:
    - equals the stream title, ignoring case and punctuation (YouTube Studio replaces `:` and `?` with `_`), or
    - contains "live <ep>".
 
-Audio files come before video files, then newest first. In steps 2 and 3, a file must last as long as the stream within `$AUDIO_DURATION_TOLERANCE` seconds; otherwise it's skipped with a note. A video (`Live 168.mp4`) is fine, because `audio.sh` extracts the audio.
+Audio files come before video files, then newest first. In steps 2 and 4, a file must last as long as the stream within `$AUDIO_DURATION_TOLERANCE` seconds; otherwise it's skipped with a note. A video (`Live 168.mp4`) is fine, because `audio.sh` extracts the audio.
+
+**OBS recordings** (`obs-recording.sh`). OBS records with the stream and goes on after it stops (Settings → General → Output: "Automatically record when streaming" and "Keep recording when stream stops"), into `$OBS_RECORDINGS_DIR/YYYY-MM-DD_HH-MM-SS.mp3`, named after the recording's start on this Mac's clock. The episode's recording is the newest one that covers the whole stream (`streamed_at` and `duration` in `stream-<ep>.json`, within `AUDIO_DURATION_TOLERANCE`), so tests, restarts and a longer recording are fine, and one stopped before the stream ended isn't used. `audio.sh` takes the stream's part of it and up to `OBS_TAIL` seconds after, without re-encoding; what was recorded before the stream is left out. `raw<ep>.mp3.obs` holds the recording's name. The `youtube` transcription provider refuses such audio when it's longer than the stream: for a free run give `-y <stream url>`.
 
 ### 5.1.3 `unpublished.sh`: episodes not on the site yet
 
@@ -526,10 +531,11 @@ At the audio preview you can override the cut with a number of seconds, which is
 | Method | How |
 |--------|-----|
 | `marker` | The **last** `END_MARKERS` phrase (default "vă iubește", case and punctuation ignored) in the last `END_SEARCH_WINDOW` seconds, plus `END_PAD` seconds, or less if someone speaks sooner |
-| `none` | No phrase: nothing is cut |
+| `stream` | No phrase, and the audio is an OBS recording: the stream's end, so off-air talk isn't published |
+| `none` | No phrase otherwise: nothing is cut |
 | `manual` | Set at the preview with `e <seconds, H:MM:SS or full>`, or headless with `COWSAY_END`. Kept on reruns, `-c` detects it again |
 
-An end less than 2 s before the recording's isn't cut. What's after the end isn't in the podcast transcript either, so the topics never see it. Episodes built before this keep their audio as it is, unless `-c` is given.
+An end less than 2 s before the recording's isn't cut. What's after the end isn't in the podcast transcript either, so the topics never see it. The YouTube captions stop where the video does. Episodes built before this keep their audio as it is, unless `-c` is given.
 
 ---
 
@@ -862,6 +868,7 @@ All files below are in `$COWSAY_DIR/<ep>/`, except the post copy, which goes to 
 | `transcript-<ep>.raw.json` (+ `.md5`, `.provider.json`) | `transcribe.sh` | `detect-cut.sh`, `audio.sh` |
 | `cut-<ep>.txt`, `cut-<ep>.info` | `detect-cut.sh` / preview override | `audio.sh`, `format.sh` |
 | `end-<ep>.txt`, `end-<ep>.info` | `detect-cut.sh` / preview override | `audio.sh` |
+| `raw<ep>.mp3.obs` | `audio.sh`, when the raw audio is from an OBS recording | `detect-cut.sh`, `yt-align.sh` |
 | `transcript-<ep>.json`, `transcript-<ep>.txt` | `audio.sh` | `topics.sh` |
 | `cropped<ep>.mp3`, `compressed<ep>.mp3` | `audio.sh` | `audio.sh` (deleted by `clean`) |
 | `cow<ep>.mp3` | `audio.sh` | R2 (as `cow<ep>.mp3` or `cow<ep>-rev<n>.mp3`), `template-md.sh` |

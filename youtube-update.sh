@@ -32,6 +32,7 @@ cd "$SCRIPTS_DIR"
 . ./logging.sh
 . ./vars.sh
 . ./utils.sh
+. ./transcript.sh
 . ./r2.sh
 . ./yt-helpers.sh
 . ./yt-api.sh
@@ -177,10 +178,15 @@ elif [ -s "$TRANSCRIPT" ]; then
     else
         print_message "No $OFFSET_FILE (yt-align.sh), assuming the video starts with the raw audio"
     fi
-    jq -r --argjson off "$YT_OFFSET" '
+    # Nothing said after the video's end: an OBS recording goes on off air
+    VIDEO_SECONDS=${YT_SECONDS:-0}
+    (( VIDEO_SECONDS > 0 )) || VIDEO_SECONDS=$(jq -r '.duration // 0' "$STREAM_FILE")
+    UNTIL=null
+    (( VIDEO_SECONDS > 0 )) && UNTIL=$(( VIDEO_SECONDS + YT_OFFSET ))
+    jq -r --argjson off "$YT_OFFSET" --argjson stop "$UNTIL" "$JQ_UNTIL"'
         def ts: (. * 1000 | round) as $ms
             | "\($ms / 3600000 | floor | tostring | if length < 2 then "0" + . else . end):\($ms % 3600000 / 60000 | floor | tostring | if length < 2 then "0" + . else . end):\($ms % 60000 / 1000 | floor | tostring | if length < 2 then "0" + . else . end),\($ms % 1000 | tostring | ("00" + .)[-3:])";
-        [ .segments[] | (if (.words // [] | length) > 0 then .words else [ { text: .text, start: .start, end: .end } ] end) as $w
+        [ .segments | until_time($stop)[] | (if (.words // [] | length) > 0 then .words else [ { text: .text, start: .start, end: .end } ] end) as $w
           | reduce $w[] as $x ([];
               if length == 0 or ($x.start - .[-1].start > 6) or ((.[-1].text + " " + $x.text) | length > 80)
               then . + [ { start: $x.start, end: $x.end, text: $x.text } ]

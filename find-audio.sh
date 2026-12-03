@@ -8,9 +8,10 @@
 # Search order:
 #   1. $COWSAY_DIR/<ep>/raw<ep>.mp3 (an earlier run)
 #   2. any other audio/video file in $COWSAY_DIR/<ep>/
-#   3. $AUDIO_SEARCH_DIRS (~/Downloads): files named after the stream title, or containing
+#   3. $OBS_RECORDINGS_DIR: the OBS recording that covers the stream (obs-recording.sh); it may be longer
+#   4. $AUDIO_SEARCH_DIRS (~/Downloads): files named after the stream title, or containing
 #      "live <ep>" (YouTube Studio names downloads after the title, with ":" and "?" as "_")
-# Candidates from 2 and 3 must last as long as the stream (stream-<ep>.json, written by
+# Candidates from 2 and 4 must last as long as the stream (stream-<ep>.json, written by
 # stream.sh) within $AUDIO_DURATION_TOLERANCE seconds. Audio is preferred over video, then newest.
 
 SCRIPTS_DIR="${0:A:h}"
@@ -18,6 +19,8 @@ cd "$SCRIPTS_DIR"
 
 . ./messages.sh
 . ./vars.sh
+. ./transcript.sh
+. ./obs-recording.sh
 
 set -euo pipefail
 
@@ -110,7 +113,15 @@ if [ -d "$EPISODE_DIR" ]; then
     done
 fi
 
-# 3. Downloads (and any other $AUDIO_SEARCH_DIRS)
+# 3. The OBS recording
+f=$(obs_find "$STREAM_FILE")
+if [ -n "$f" ]; then
+    print_message "Using the OBS recording $f (it covers the stream)" >&2
+    print -r -- "$f"
+    exit 0
+fi
+
+# 4. Downloads (and any other $AUDIO_SEARCH_DIRS)
 for dir in "${AUDIO_SEARCH_DIRS[@]}"; do
     [ -d "$dir" ] || continue
     for f in ${(f)"$(media "$dir" "${AUDIO_EXT[@]}")"} ${(f)"$(media "$dir" "${VIDEO_EXT[@]}")"}; do

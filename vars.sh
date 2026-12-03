@@ -42,6 +42,8 @@ YOUTUBE_CHANNEL_STREAMS="https://www.youtube.com/@cowsay/streams"
 STREAM_SEARCH_DEPTH=150        # latest streams to look at (two per episode: normal and vertical 📱)
 AUDIO_SEARCH_DIRS=("$HOME/Downloads")
 AUDIO_DURATION_TOLERANCE=30    # seconds a found file may differ from the stream duration
+OBS_RECORDINGS_DIR="$COWSAY_DIR/obs-recordings"   # OBS saves YYYY-MM-DD_HH-MM-SS.mp3 here (obs-recording.sh)
+OBS_TAIL=600                   # seconds of an OBS recording used after the stream's end, for the sign-off
 SITE_FEED_URL="https://cowsay.show/episodes.mp3.rss"
 
 # YouTube Data API (youtube-auth.sh, youtube-update.sh, youtube-backfill.sh)

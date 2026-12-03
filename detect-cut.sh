@@ -17,7 +17,8 @@
 #   end-<ep>.txt   where the episode ends, in seconds of the raw audio. Missing or empty: nothing is cut at the end
 #   end-<ep>.info  how it was found: <method><TAB><evidence>
 #
-# The end is right after the last END_MARKERS phrase near the end of the recording. Without one, nothing is cut.
+# The end is right after the last END_MARKERS phrase near the end of the recording. Without one, nothing is cut,
+# but an OBS recording ends where the stream did, so what was said off air never gets published by itself.
 
 SCRIPTS_DIR="${0:A:h}"
 cd "$SCRIPTS_DIR"
@@ -187,6 +188,11 @@ detect_end() {
         IFS=$'\t' read -r said next evidence <<< "$result"
         (( end = said + END_PAD ))
         if [ "$next" != - ] && (( next < end )); then (( end = next > said ? next : said )); fi
+    elif [ -s "$RAW.obs" ]; then
+        method=stream
+        end=$(jq -r '.duration' "stream-$EPISODE_NUMBER.json")
+        evidence="no sign-off found, ending where the stream did"
+        print_error "No sign-off (${(j:, :)END_MARKERS}) near the end, ending the episode where the stream did"
     else
         method=none
         evidence="no sign-off found, nothing cut at the end"

@@ -144,6 +144,8 @@ fi
 RAW_DURATION=$(ffprobe -v quiet -show_entries format=duration -of csv=p=0 "$RAW")
 if [ -z "$YT_DURATION" ]; then
     write_offset 0 default "no stream duration, assuming the video starts with the raw audio"
+elif [ -s "$RAW.obs" ]; then
+    write_offset 0 obs "the raw audio was taken from the OBS recording at the stream's start"
 elif (( RAW_DURATION - YT_DURATION > 15 )); then
     write_offset "$(( RAW_DURATION - YT_DURATION ))" duration "raw is $(printf %.0f $(( RAW_DURATION - YT_DURATION ))) s longer than the video, assuming it is all at the start (approximate, run again with -r once YouTube has captions)"
 else
