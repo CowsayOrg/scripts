@@ -114,7 +114,7 @@ FB_GRAPH_VERSION="v24.0"
 # Discord: an announcement message and a scheduled event, posted by the bot (DISCORD_BOT_TOKEN in secrets.sh).
 # The bot needs, in that channel: View Channel, Send Messages, Embed Links, Mention @everyone; on the server: Create Events.
 DISCORD_CHANNEL_ID="706218777326649415"   # #live on cowsay.show: the announcement channel; ./live.sh -c lists the channels and roles the bot sees
-DISCORD_MENTION="@everyone"        # "", "@everyone", or a role as "<@&role id>"
+DISCORD_MENTION=""                 # who the announcement pings: "" (nobody), "@everyone", or a role as "<@&role id>"
 DISCORD_EVENT=true                 # also a scheduled event on the channel's server ("Interested", reminder)
 LIVE_TEMPLATE_DISCORD_MSG="$LIVE_TEMPLATES_DIR/discord-message.txt"
 LIVE_TEMPLATE_DISCORD_EVENT="$LIVE_TEMPLATES_DIR/discord-event.txt"
