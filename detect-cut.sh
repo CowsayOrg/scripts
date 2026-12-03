@@ -1,6 +1,6 @@
 #!/bin/zsh
 
-# Detect where the show actually starts in the raw recording (the intro crop point).
+# Detect where the show actually starts in the raw recording (the intro crop point), and where it ends.
 #
 # Usage: ./detect-cut.sh -e <episode> [-v]
 #
@@ -12,6 +12,12 @@
 # The chosen point is then moved back into the silence just before the first word, but never before
 # the end of the marker: when the marker and the greeting are too close for a silence, the cut goes to
 # the quietest moment between them.
+
+#
+#   end-<ep>.txt   where the episode ends, in seconds of the raw audio. Missing or empty: nothing is cut at the end
+#   end-<ep>.info  how it was found: <method><TAB><evidence>
+#
+# The end is right after the last END_MARKERS phrase near the end of the recording. Without one, nothing is cut.
 
 SCRIPTS_DIR="${0:A:h}"
 cd "$SCRIPTS_DIR"
@@ -47,6 +53,8 @@ TRANSCRIPT="transcript-$EPISODE_NUMBER.raw.json"
 RAW="raw$EPISODE_NUMBER.mp3"
 CUT_FILE="cut-$EPISODE_NUMBER.txt"
 INFO_FILE="cut-$EPISODE_NUMBER.info"
+END_FILE="end-$EPISODE_NUMBER.txt"
+END_INFO="end-$EPISODE_NUMBER.info"
 
 for f in "$TRANSCRIPT" "$RAW"; do
     if [ ! -f "$f" ]; then
@@ -153,6 +161,43 @@ snap_to_silence() {
     printf "%.3f" "$cut"
 }
 
+# find_end <raw duration>: the last sign-off phrase in the search window: its end, the next word's start (or -), the evidence
+find_end() {
+    local markers
+    markers=$(print -rl -- "${END_MARKERS[@]}" | jq -R . | jq -s .)
+    jq -r --argjson m "$markers" --argjson from "$(( $1 - END_SEARCH_WINDOW ))" '
+        def norm: ascii_downcase | gsub("[^\\p{L}]"; "");
+        [ .segments[] | (.words // [ { text, start, end } ])[] | . + { n: (.text | norm) } | select(.n != "") ] as $w
+        | [ $m[] | split(" ") | map(norm) ] as $phrases
+        | [ range(0; $w | length) as $i | $phrases[] as $p
+            | select($w[$i].start >= $from and ($w[$i:$i + ($p | length)] | map(.n)) == $p)
+            | $i + ($p | length) - 1 ] | max as $h
+        | if $h == null then empty
+          else "\($w[$h].end)\t\($w[$h + 1].start // "-")\t\"\([ $w[([$h - 5, 0] | max):$h + 1][].text ] | join(" "))\""
+          end
+    ' "$TRANSCRIPT"
+}
+
+detect_end() {
+    local duration result said next evidence end="" method
+    duration=$(audio_duration "$RAW")
+    result=$(find_end "$duration")
+    if [ -n "$result" ]; then
+        method=marker
+        IFS=$'\t' read -r said next evidence <<< "$result"
+        (( end = said + END_PAD ))
+        if [ "$next" != - ] && (( next < end )); then (( end = next > said ? next : said )); fi
+    else
+        method=none
+        evidence="no sign-off found, nothing cut at the end"
+    fi
+    if [ -n "$end" ] && (( duration - end < 2 )); then end=""; fi    # nothing worth cutting
+    if [ -n "$end" ]; then end=$(printf "%.3f" "$end"); fi
+    print -r -- "$end" > "$END_FILE"
+    print -r -- "$method"$'\t'"$evidence" > "$END_INFO"
+    print_success "Episode end: $([ -n "$end" ] && jq -rn "$JQ_TIME"" $end | hmsms" || echo "the end of the recording") ($method: $evidence)"
+}
+
 METHOD=""
 RESULT=$(find_marker)
 if [ -n "$RESULT" ]; then
@@ -177,3 +222,5 @@ print -r -- "$CUT" > "$CUT_FILE"
 print -r -- "$METHOD"$'\t'"$EVIDENCE" > "$INFO_FILE"
 
 print_success "Intro cut at $(jq -rn "$JQ_TIME"" $CUT | hmsms") ($METHOD: $EVIDENCE) 🐮"
+
+detect_end

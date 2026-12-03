@@ -217,7 +217,7 @@ if headless; then
     if [ "$CUT_PENDING_NOW" = true ]; then
         PENDING=(cut)
         approved topics || PENDING+=(topics)
-        echo "NEEDS_REVIEW: ${(j:,:)PENDING} (the intro cut, or set COWSAY_CUT=<seconds> and the topic times move with it; edit $RECORDS_FILE to fix the topics). Rerun with COWSAY_APPROVE including \"${(j:,:)PENDING}\" to continue."
+        echo "NEEDS_REVIEW: ${(j:,:)PENDING} (the intro cut, or set COWSAY_CUT=<seconds> and the topic times move with it; the end, or set COWSAY_END=<seconds|H:MM:SS|full>; edit $RECORDS_FILE to fix the topics). Rerun with COWSAY_APPROVE including \"${(j:,:)PENDING}\" to continue."
         exit $NEEDS_REVIEW
     fi
     gate topics "edit $RECORDS_FILE to fix them"

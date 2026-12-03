@@ -12,6 +12,9 @@
 # When the cut changes, an existing Records-<ep>.csv is moved with it (its times are podcast time),
 # so the topics don't have to be placed again. Records-<ep>.cut holds the cut its times are based on.
 #
+# The episode also ends at end-<ep>.txt (detect-cut.sh: right after the sign-off). At the preview, "e <time>" sets
+# it by hand and "e full" keeps everything; headless, COWSAY_END=<seconds|H:MM:SS|full>.
+#
 # The final mp3 is reused on a rerun when it was built from the same raw audio, cut, mode and tags
 # (its recipe is saved in cow<ep>.mp3.build), so a rerun doesn't crop and compress again.
 
@@ -96,6 +99,37 @@ read_cut() {
     fi
 }
 
+# read_end: where the episode ends in the raw audio, nothing to keep it all
+read_end() { [ ! -s "$END_FILE" ] || print -r -- "$(< "$END_FILE")"; }
+
+# set_end <seconds|H:MM:SS|full>: sets the end by hand
+set_end() {
+    local value="$1"
+    if [[ "$value" =~ '^[0-9]+:[0-9]{2}:[0-9]{2}([.][0-9]+)?$' ]]; then
+        value=$(jq -rn --arg t "$value" "$JQ_TIME"'$t | secs')
+    fi
+    if [ "$value" = full ]; then
+        value=""
+    elif [[ ! "$value" =~ '^[0-9]+([.][0-9]+)?$' ]] || (( value <= CUT )); then
+        print_error "The end must be seconds or H:MM:SS of the raw audio, after the intro cut, or \"full\""
+        return 1
+    fi
+    print -r -- "$value" > "$END_FILE"
+    print -r -- "manual"$'\t'"set by hand" > "$END_INFO"
+    END="$value"
+}
+
+# show_end: where the episode ends and the transcript around it
+show_end() {
+    print_message "Episode end: $([ -n "$END" ] && jq -rn "$JQ_TIME"" $END | hmsms" || echo "the end of the recording") ($(cut -f1 "$END_INFO" 2>/dev/null || echo "not detected")) $(cut -f2- "$END_INFO" 2>/dev/null || true)"
+    [ -n "$END" ] || return 0
+    print_message "Raw transcript around the end (xx marks what is cut):"
+    jq -r --argjson e "$END" "$JQ_TIME$JQ_UNTIL"'
+        def line($mark): "\($mark) \(.start | hms) \(.speaker // "") \(.text[0:110])";
+        (.segments | until_time($e) | .[] | select(.end > $e - 25) | line("  ")),
+        (.segments[] | select(.start >= $e and .start < $e + 25) | line("xx"))' "$RAW_TRANSCRIPT"
+}
+
 # tag_values: sets TITLE and YEAR for the mp3 tags, from stream-<ep>.json
 tag_values() {
     local streamed=""
@@ -112,7 +146,7 @@ tag_values() {
 # final_recipe: everything the final mp3 is built from, besides the raw audio and the cover (checked by date)
 final_recipe() {
     tag_values
-    print -rl -- "cut $CUT" "mode $([ "$TESTRUN" = true ] && echo test || echo full)" "title $TITLE" "year $YEAR"
+    print -rl -- "cut $CUT" ${END:+"end $END"} "mode $([ "$TESTRUN" = true ] && echo test || echo full)" "title $TITLE" "year $YEAR"
 }
 
 # final_up_to_date: the final mp3 was built from the current raw audio, cover, cut and tags
@@ -126,16 +160,18 @@ crop() {
     CUT=$(read_cut)
     PREVIEW_FILE="$CROPPED"
     rm -f "$CROPPED"
+    local limit=()
+    [ -z "$END" ] || limit=(-t "$(( END - CUT ))")
 
     check_ffmpeg
     if [ "$TESTRUN" = true ]; then
         print_message "Test run: fast crop at $CUT s (stream copy)"
-        ffmpeg -nostdin -y -ss "$CUT" -i "$RAW" -c copy "$CROPPED" >> "$LOG" 2>&1
+        ffmpeg -nostdin -y -ss "$CUT" -i "$RAW" "${limit[@]}" -c copy "$CROPPED" >> "$LOG" 2>&1
     else
         print_message "Cutting the intro at $CUT s"
-        ffmpeg -nostdin -y -i "$RAW" -ss "$CUT" "$CROPPED" >> "$LOG" 2>&1
+        ffmpeg -nostdin -y -i "$RAW" -ss "$CUT" "${limit[@]}" "$CROPPED" >> "$LOG" 2>&1
     fi
-    CROPPED_CUT="$CUT"
+    CROPPED_CUT="$CUT $END"
 }
 
 # Shift the raw transcript onto the podcast timeline (the crop is a plain offset)
@@ -143,7 +179,7 @@ shift_to_podcast_timeline() {
     local before=""
     [ -f "$RECORDS" ] && [ ! -f "$RECORDS_CUT" ] && [ -f "$TRANSCRIPT" ] \
         && before=$(jq -r '.offset // empty' "$TRANSCRIPT")    # Records placed before Records-<ep>.cut existed
-    shift_transcript "$RAW_TRANSCRIPT" "$TRANSCRIPT" "$CUT"
+    shift_transcript "$RAW_TRANSCRIPT" "$TRANSCRIPT" "$CUT" "$END"
     transcript_to_text "$TRANSCRIPT" "$TRANSCRIPT_TXT"
     [ -n "$before" ] && print -r -- "$before" > "$RECORDS_CUT"
     move_records
@@ -173,6 +209,10 @@ move_records() {
 # Headless preview: the transcript around the cut instead of playing the audio.
 # COWSAY_CUT=<seconds> sets the cut by hand (counts as approved, like typing it at the prompt).
 preview_headless() {
+    if [ -n "${COWSAY_END:-}" ]; then
+        set_end "$COWSAY_END" || exit 1
+        shift_to_podcast_timeline
+    fi
     if [ -n "${COWSAY_CUT:-}" ]; then
         [[ "$COWSAY_CUT" =~ '^[0-9]+([.][0-9]+)?$' ]] || { print_error "COWSAY_CUT must be seconds"; exit 1; }
         if [ "$COWSAY_CUT" != "$CUT" ]; then
@@ -190,12 +230,13 @@ preview_headless() {
         jq -r --argjson c "$CUT" "$JQ_TIME"'
             .segments[] | select(.start > $c - 25 and .start < $c + 25)
             | "\(if .start >= $c then ">>" else "  " end) \(.start | hms) \(.speaker // "") \(.text[0:110])"' "$RAW_TRANSCRIPT"
+        show_end
     fi
     if ! approved cut && [ "$DEFER_CUT_REVIEW" = true ]; then
         print_message "The cut isn't approved yet: nothing built, the transcript is ready for the topics"
         exit $CUT_PENDING
     fi
-    gate cut "the intro cut; or set COWSAY_CUT=<seconds>"
+    gate cut "the intro cut and the end; or set COWSAY_CUT=<seconds>, COWSAY_END=<seconds|H:MM:SS|full>"
 }
 
 preview() {
@@ -205,9 +246,10 @@ preview() {
         method=$(cut -f1 "$CUT_INFO" 2>/dev/null || echo "existing")
         evidence=$(cut -f2- "$CUT_INFO" 2>/dev/null || echo "")
         print_message "Intro cut at $(jq -rn "$JQ_TIME"" $CUT | hmsms") ($method) $evidence"
+        show_end
         print_message "Opening ${PREVIEW_FILE:t}. Close the preview, then answer."
         qlmanage -p "$PREVIEW_FILE" >> "$LOG" 2>&1
-        print_message "Do you want to proceed with this variant? y / [n] / <seconds> to set the cut manually"
+        print_message "Do you want to proceed with this variant? y / [n] / <seconds> to set the cut manually / e <seconds, H:MM:SS or full> to set the end"
         read answer
 
         if [ "$answer" = "y" ]; then
@@ -218,6 +260,11 @@ preview() {
             print -r -- "manual"$'\t'"set at the preview" > "$CUT_INFO"
             crop
             shift_to_podcast_timeline
+        elif [[ "$answer" == "e "* ]]; then
+            if set_end "${answer#e }"; then
+                crop
+                shift_to_podcast_timeline
+            fi
         else
             print_error "Not using this variant. Please run the script again"
             clean
@@ -395,6 +442,8 @@ TRANSCRIPT="transcript-$EPISODE_NUMBER.json"
 TRANSCRIPT_TXT="transcript-$EPISODE_NUMBER.txt"
 CUT_FILE="cut-$EPISODE_NUMBER.txt"
 CUT_INFO="cut-$EPISODE_NUMBER.info"
+END_FILE="end-$EPISODE_NUMBER.txt"
+END_INFO="end-$EPISODE_NUMBER.info"
 RECORDS="Records-$EPISODE_NUMBER.csv"
 RECORDS_CUT="Records-$EPISODE_NUMBER.cut"
 CROPPED_CUT=""
@@ -405,6 +454,7 @@ prepare_raw
 transcribe_raw
 detect_cut
 CUT=$(read_cut)
+END=$(read_end)
 if final_up_to_date; then
     print_message "$FINAL is already built from this audio and cut, reusing it"
     PREVIEW_FILE="$FINAL"
@@ -415,7 +465,7 @@ shift_to_podcast_timeline
 preview
 
 if ! final_up_to_date; then    # also after a new cut set at the preview
-    [ "$CROPPED_CUT" = "$CUT" ] || crop
+    [ "$CROPPED_CUT" = "$CUT $END" ] || crop
     if [ "$TESTRUN" = false ]; then
         add_compression
     else

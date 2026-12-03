@@ -32,7 +32,7 @@ SOURCE_REPO="${SOURCE_REPO:h}"
 line() { printf "  %-10s %s\n" "$1" "$2"; }
 
 status() {
-    local ep="$1" dir="$COWSAY_DIR/$1" next="" cut="" method="" recipe_cut="" post="" name md5 logged live=false fix=""
+    local ep="$1" dir="$COWSAY_DIR/$1" next="" cut="" end="" method="" recipe_cut="" recipe_end="" post="" name md5 logged live=false fix=""
     print "Episode $ep"
     if [ ! -d "$dir" ]; then
         line "files" "none yet"
@@ -69,10 +69,19 @@ status() {
     else
         line "cut" "not detected"
     fi
+    if [ -f "end-$ep.txt" ]; then
+        end=$(< "end-$ep.txt")
+        line "end" "${end:-the whole recording}${end:+ s} ($(cut -f1 "end-$ep.info" 2>/dev/null || echo "?"))"
+    fi
 
     if [ -f "cow$ep.mp3" ] && [ -f "cow$ep.mp3.build" ]; then
         recipe_cut=$(awk '$1 == "cut" { print $2 }' "cow$ep.mp3.build")
-        if [ -n "$cut" ] && [ "$recipe_cut" != "$cut" ]; then
+        recipe_end=$(awk '$1 == "end" { print $2 }' "cow$ep.mp3.build")
+        if [ "$recipe_end" != "$end" ]; then
+            line "mp3" "cow$ep.mp3 is STALE: built with end ${recipe_end:-none}, the end is now ${end:-none}"
+            fix="./episode.sh -e $ep -u (rebuilds the mp3 with the new end, uploads it as a new revision and patches the post)"
+            next="${next:-$fix}"
+        elif [ -n "$cut" ] && [ "$recipe_cut" != "$cut" ]; then
             line "mp3" "cow$ep.mp3 is STALE: built with cut $recipe_cut, the cut is now $cut"
             fix="./episode.sh -e $ep -u (rebuilds the mp3 with the new cut, uploads it as a new revision and patches the post)"
             next="${next:-$fix}"

@@ -111,6 +111,9 @@ GCAL_HOSTS_GUESTS=("host@example.com" ...)    # live.sh: hosts invited to the ho
 | `CUT_SEARCH_WINDOW` | Seconds from the start of the raw audio searched for the start of the show (`600`) |
 | `CUT_PAD` | Seconds of silence kept before the first word (`0.3`) |
 | `CUT_DEFAULT` | Fallback cut offset in seconds when nothing is detected (`10`) |
+| `END_MARKERS` | Phrases that end the episode (`("vă iubește")`) |
+| `END_SEARCH_WINDOW` | Seconds from the end of the raw audio searched for them (`1200`) |
+| `END_PAD` | Seconds kept after the phrase (`1`) |
 | `TRANSCRIPT_BLOCK` | Seconds per `[HH:MM:SS]` line in the transcript given to the LLM (`10`) |
 | `YOUTUBE_CHANNEL_STREAMS` | The channel's streams page (`https://www.youtube.com/@cowsay/streams`) |
 | `STREAM_SEARCH_DEPTH` | How many of the latest streams are listed (`150`, two per episode) |
@@ -518,6 +521,16 @@ It tries each step in order and stops at the first that finds a point:
 
 At the audio preview you can override the cut with a number of seconds, which is recorded with method `manual`.
 
+**The end of the episode** goes to `end-<ep>.txt` (seconds of the raw audio; empty or missing: nothing is cut) and `end-<ep>.info`. No LLM:
+
+| Method | How |
+|--------|-----|
+| `marker` | The **last** `END_MARKERS` phrase (default "vă iubește", case and punctuation ignored) in the last `END_SEARCH_WINDOW` seconds, plus `END_PAD` seconds, or less if someone speaks sooner |
+| `none` | No phrase: nothing is cut |
+| `manual` | Set at the preview with `e <seconds, H:MM:SS or full>`, or headless with `COWSAY_END`. Kept on reruns, `-c` detects it again |
+
+An end less than 2 s before the recording's isn't cut. What's after the end isn't in the podcast transcript either, so the topics never see it. Episodes built before this keep their audio as it is, unless `-c` is given.
+
 ---
 
 ### 5.6 `topics.sh`: topic timestamps
@@ -848,6 +861,7 @@ All files below are in `$COWSAY_DIR/<ep>/`, except the post copy, which goes to 
 | `raw<ep>.mp3` | `audio.sh` | `transcribe.sh`, `detect-cut.sh`, `audio.sh` |
 | `transcript-<ep>.raw.json` (+ `.md5`, `.provider.json`) | `transcribe.sh` | `detect-cut.sh`, `audio.sh` |
 | `cut-<ep>.txt`, `cut-<ep>.info` | `detect-cut.sh` / preview override | `audio.sh`, `format.sh` |
+| `end-<ep>.txt`, `end-<ep>.info` | `detect-cut.sh` / preview override | `audio.sh` |
 | `transcript-<ep>.json`, `transcript-<ep>.txt` | `audio.sh` | `topics.sh` |
 | `cropped<ep>.mp3`, `compressed<ep>.mp3` | `audio.sh` | `audio.sh` (deleted by `clean`) |
 | `cow<ep>.mp3` | `audio.sh` | R2 (as `cow<ep>.mp3` or `cow<ep>-rev<n>.mp3`), `template-md.sh` |

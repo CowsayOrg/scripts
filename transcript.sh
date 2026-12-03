@@ -11,6 +11,15 @@ def hmsms: (. * 1000 | round) as $m | (($m / 1000 | floor) | hms) + "." + (($m %
 def secs: split(":") | map(tonumber) | .[0] * 3600 + .[1] * 60 + .[2];
 '
 
+# until_time(t): the segments without the words said from t on (null: all of them)
+JQ_UNTIL='
+def until_time($t): if $t == null then . else
+    [ .[] | select(.start < $t)
+      | if .words and any(.words[]; .start >= $t)
+        then .words |= map(select(.start < $t)) | select(.words | length > 0) | .text = (.words | map(.text) | join(" ")) | .end = .words[-1].end
+        else . end ] end;
+'
+
 # validate_transcript <file>: non-empty segments with numeric start/end and text
 validate_transcript() {
     jq -e '(.segments | type == "array" and length > 0)
@@ -18,12 +27,13 @@ validate_transcript() {
         "$1" > /dev/null
 }
 
-# shift_transcript <in> <out> <offset_seconds>: move everything back by the crop offset, drop what was cut
+# shift_transcript <in> <out> <offset_seconds> [<end_seconds>]: move everything back by the crop offset, drop what
+# was cut, at the start and after the end (both in the input's time)
 shift_transcript() {
-    jq --argjson off "$3" '
+    jq --argjson off "$3" --argjson end "${4:-null}" "$JQ_UNTIL"'
         def shift: .start = ([.start - $off, 0] | max) | .end = (.end - $off);
         .offset = $off
-        | .segments = [ .segments[] | select(.end > $off) | shift
+        | .segments = [ .segments | until_time($end)[] | select(.end > $off) | shift
                         | if .words then .words = [ .words[] | select(.end > $off) | shift ] else . end ]
     ' "$1" > "$2"
 }

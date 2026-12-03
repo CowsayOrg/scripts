@@ -29,6 +29,11 @@ CUT_SEARCH_WINDOW=600    # seconds from the start of the raw audio to search in
 CUT_PAD=0.3              # seconds of silence kept before the first word
 CUT_DEFAULT=10           # fallback offset when nothing is detected
 
+# Where the episode ends (detect-cut.sh): right after the sign-off
+END_MARKERS=("vă iubește")   # the last of these said ends the episode. Not "văcuța": it's transcribed in too many ways
+END_SEARCH_WINDOW=1200       # seconds from the end of the raw audio to search in
+END_PAD=1                    # seconds kept after the marker (less if someone speaks sooner)
+
 # Transcript granularity for the LLM: one [HH:MM:SS] line per this many seconds
 TRANSCRIPT_BLOCK=10
 
