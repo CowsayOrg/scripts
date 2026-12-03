@@ -27,6 +27,8 @@ Not possible through the API at all: pinning comments, end screens, cards, monet
 |---------|-------|
 | **`cowsay-live` skill** | A Claude Code skill on top of `live.sh` (like `cowsay-episode`): pick the subjects in plain words, shorten long card names for the title, write a one-line blurb per topic. `live.sh` already has the non-interactive flags it needs (`-s`, `-y`, the `live` gate). |
 | **Facebook post with the cover** | `live.sh` posts a link (YouTube's preview image, which is the cover). A photo post (`/{page}/photos`) would show it bigger, but then the link is only in the text. |
+| **"Episode is out" on Facebook** | `episode-out.sh` posts only on Discord. The page token already works; `fb_api` would have to move out of `live.sh` into a shared file. |
+| **"Episode is out" on Instagram** | Same trigger, posted like `live.sh` does. Needs an image, and links in captions aren't clickable, so the caption would point to the bio link (today `cwsy.link/live`, the next live). |
 | **Instagram story** | The API can publish stories for professional accounts (`media_type=STORIES`), e.g. on the day of the live. A link sticker can't be added through the API. |
 | **R2 lock period** | `r2-uploads.sh cleanup` just tries and reports locked files. Reading the bucket's lock rule would need a token with bucket-admin rights. |
 | **Episode 165 on YouTube** | It has a post on the site but no public video on the channel (neither a stream nor an upload), maybe private or deleted. The YouTube scripts can't see it. |

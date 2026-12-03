@@ -123,3 +123,14 @@ LIVE_TEMPLATE_DISCORD_EVENT="$LIVE_TEMPLATES_DIR/discord-event.txt"
 DISCORD_LIVE_MENTION="@everyone"   # like DISCORD_MENTION
 LIVE_TEMPLATE_DISCORD_LIVE="$LIVE_TEMPLATES_DIR/discord-live.txt"   # MENTION TITLE EPISODE YOUTUBE_URL
 LIVE_NOW_WAIT=600                  # seconds to wait for YouTube to go live after OBS starts streaming
+
+# "The episode is out" message (episode-out.sh, started by publish.sh). It pings nobody
+DISCORD_SERVER_ID="661128296574222337"            # cowsay.show
+DISCORD_EPISODE_CHANNEL_ID="661128297286991884"   # #general
+TEMPLATE_DISCORD_EPISODE="$LIVE_TEMPLATES_DIR/discord-episode.txt"   # TITLE EPISODE SITE_URL SPOTIFY_URL APPLE_URL
+SPOTIFY_SHOW_ID="1XXSz2LZFhwkpt7Xcf1TfB"
+APPLE_PODCAST_ID="1497427309"
+SPOTIFY_SHOW_URL="https://cwsy.link/spotify"      # linked when the episode didn't show up there in time
+APPLE_SHOW_URL="https://cwsy.link/apple"
+EPISODE_OUT_INTERVAL=300           # seconds between checks
+EPISODE_OUT_CHECKS=72              # then post with what was found (72 x 5 minutes = 6 hours)

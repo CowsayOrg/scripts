@@ -30,6 +30,7 @@ There is no manual step during the show anymore. After the show, the raw recordi
                                           template-yt.sh ─► youtube-<ep>.txt → clipboard
                                           template-md.sh ─► post with chapters + video link → _posts/
                                           publish.sh     ─► preview, build, push _site → Cloudflare Pages
+                                              └─► episode-out.sh (background) ─► Discord, once on Spotify and Apple
                                           youtube-update.sh ─► description, tags, category,
                                                                Lives playlist, captions → YouTube
 ```
@@ -218,7 +219,7 @@ These files are sourced, not executed.
 | `trello-api.sh` | `trello_get`, `trello_post`, `trello_lists`, `trello_list_by_name`, `trello_list_for_time`, `trello_cards`, `trello_new_list_pos` | The board's lists, the show's list for a date, its cards with their links, and where a new show list goes. Used by `trello.sh`, `trello-next.sh` and `live.sh` |
 | `yt-api.sh` | `yt_api`, `google_api`, `google_access_token`, … | Google OAuth token refresh and API calls, for any token file |
 | `gcal-api.sh` | `gcal_api`, `gcal_api_json`, `gcal_calendar_url` | Google Calendar API, with its own token (`gcal-token.json`) |
-| `discord-api.sh` | `discord_api`, `discord_mentions` | Discord REST calls as the Văcuța bot, and who a message may ping. Used by `live.sh` and `live-now.sh` |
+| `discord-api.sh` | `discord_api`, `discord_mentions` | Discord REST calls as the Văcuța bot, and who a message may ping. Used by `live.sh`, `live-now.sh` and `episode-out.sh` |
 | `live.py` | `times`, `diff` | For `live.sh`: the live's time in every zone it needs, and what differs between an item and what it should be |
 | `vars.sh` | configuration | See [2.3](#23-varssh) |
 | `secrets.sh` | credentials | See [2.2](#22-secretssh) |
@@ -679,7 +680,8 @@ The Podigee player shows the chapters (Octopod reads `chapter[0..12]` as the sta
 | 4 | Ask `y/[n]`, then stop the server. Any answer other than `y` exits with code 3 | `read`, `kill` |
 | 5 | Build the site into `$SITE_DIR` | `bundle exec octopod b` |
 | 6 | Deploy: commit and push `_site` to `$SITE_REPO`, which Cloudflare Pages deploys | `git -C $SITE_DIR add -A`, `commit`, `push` |
-| 7 | Open the live site, then commit and push the site sources | `open`, `git add .`, `commit`, `push` |
+| 7 | For a new episode (its post isn't in git yet), start `episode-out.sh` in the background ([5.15](#515-episode-outsh-tell-discord-the-episode-is-out)) | `episode-out.sh -e <ep>` |
+| 8 | Open the live site, then commit and push the site sources | `open`, `git add .`, `commit`, `push` |
 
 **Nothing to publish.** Before step 3 it checks whether there is anything to deploy: no uncommitted changes in the site sources, and `$SITE_DIR` committed and pushed. Then the episode is already live, so it skips the preview, the build and the `site` gate; it only pushes the site sources if they have unpushed commits, and exits 0. `PUBLISH_FORCE=1 ./publish.sh <ep>` builds anyway.
 
@@ -847,6 +849,21 @@ OBS runs it on Start Streaming, through `obs-live.lua`. It waits until YouTube s
 
 **Setup (once):** in OBS, Tools → Scripts → `+` → `obs-live.lua` in this folder. It must stay in this folder, next to `live-now.sh`.
 
+### 5.15 `episode-out.sh`: tell Discord the episode is out
+
+`publish.sh` starts it in the background after pushing a new episode. It waits until the episode is on cowsay.show, Spotify and Apple Podcasts, then the Văcuța bot posts `templates/discord-episode.txt` in `DISCORD_EPISODE_CHANNEL_ID` (#general). It pings nobody.
+
+```bash
+./episode-out.sh -e 666 -n    # dry run: checks once, shows the message, posts nothing
+./episode-out.sh -e 666       # by hand, e.g. after a restart of the Mac
+```
+
+- **How it's found** (`episode_out.py`, no logins): on the site by the post's link in `SITE_FEED_URL`; on Apple by that same link, which Apple keeps as the episode's id; on Spotify by the title, in the show's embed page. That page isn't an official API and holds only the latest episode, so an older one is never found there.
+- **Waiting:** a check every `EPISODE_OUT_INTERVAL` seconds, at most `EPISODE_OUT_CHECKS` of them (6 hours). Time the Mac sleeps doesn't count. After that it posts anyway, with the show's link for the platform that doesn't have the episode. If it's not on cowsay.show, it posts nothing.
+- **Only new episodes:** `publish.sh` starts it when the post isn't in git yet. A fix to an old post isn't announced.
+- **Once per episode:** the message's id is saved in `episode-out-<ep>.json`. To post again, delete that file.
+- **Result:** a macOS notification, and `.logs/episode-out-*.log`.
+
 ## 6. Raycast integration
 
 `format.sh`, `template-yt.sh`, `template-md.sh`, `publish.sh` and `trello.sh` carry `@raycast.*` header comments, so they can be added as Raycast Script Commands in the `cowsay-audio` package.
@@ -860,6 +877,7 @@ All files below are in `$COWSAY_DIR/<ep>/`, except the post copy, which goes to 
 | File | Produced by | Consumed by |
 |------|-------------|-------------|
 | `live-<ep>.json` | `live.sh` | `live.sh` (reruns): date, time, the Trello list, cards, subjects, title, and the id and link of the YouTube live, the Facebook and Instagram posts, the Discord message and event, both calendar events, and the cover's hash (thumbnail and Discord event image). `live-now.sh` adds the id and link of its Discord message |
+| `episode-out-<ep>.json` | `episode-out.sh`: the id and link of its Discord message | `episode-out.sh` (reruns) |
 | `trello-<ep>.json` (old: `trello_cards_<ep>.ssv`) | `trello.sh` | `topics.sh` |
 | `youtube-offset-<ep>.txt`, `.info`, `youtube-autosubs-<ep>.*.json3` | `yt-align.sh` | `format.sh`, `youtube-update.sh` |
 | `youtube-captions-<ep>.srt` | `youtube-update.sh` | YouTube |

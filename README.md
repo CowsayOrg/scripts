@@ -83,6 +83,14 @@ Reruns update what changed instead of duplicating, and lives or events made by h
 
 When the show starts, OBS runs `live-now.sh` (through `obs-live.lua`, added once in Tools → Scripts), which pings Discord as soon as YouTube is live. See WORKFLOW.md, section 5.14.
 
+## Episode is out
+When `publish.sh` puts a new episode on the site, it starts `episode-out.sh` in the background. Once the episode is on cowsay.show, Spotify and Apple Podcasts, the bot posts the links in #general on Discord, without pinging anyone. If the Mac was restarted in the meantime, run it by hand:
+```bash
+./episode-out.sh -e 666 -n   # dry run: where the episode is, and the message
+./episode-out.sh -e 666
+```
+See WORKFLOW.md, section 5.15.
+
 ## Logs
 There is an implicit logging system that will safe everything into .logs dir. Cannot be turned or customized for the moment.
 

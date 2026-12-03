@@ -1,0 +1,5 @@
+🎧 **{{TITLE}}** e disponibil ca podcast!
+
+Spotify: {{SPOTIFY_URL}}
+Apple Podcasts: <{{APPLE_URL}}>
+cowsay.show: <{{SITE_URL}}>
