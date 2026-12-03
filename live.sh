@@ -34,6 +34,7 @@ cd "$SCRIPTS_DIR"
 . ./yt-helpers.sh
 . ./yt-api.sh
 . ./gcal-api.sh
+. ./discord-api.sh
 . ./trello-api.sh
 . ./template.sh
 
@@ -124,29 +125,7 @@ confirm_update() {
 }
 
 ##################################################################################
-# Discord (bot token, REST only)
-
-# discord_api <METHOD> <path> [json body]: prints the response, fails with Discord's reason (never the token).
-# The body goes through stdin: the event's cover makes it too big for an argument. A 429 is waited out once.
-discord_api() {
-    local method="$1" endpoint="$2" data="${3:-}" body code attempt
-    local -a args=(-s -w $'\n%{http_code}' -X "$method" "https://discord.com/api/v10$endpoint"
-        -H "Authorization: Bot $DISCORD_BOT_TOKEN" -H "User-Agent: DiscordBot (https://cowsay.show, 1)")
-    [ -z "$data" ] || args+=(-H "Content-Type: application/json" --data-binary @-)
-    for attempt in 1 2; do
-        body=$(print -r -- "$data" | curl "${args[@]}")
-        code="${body##*$'\n'}"
-        body="${body%$'\n'*}"
-        [ "$code" = 429 ] && (( attempt == 1 )) || break
-        sleep $(( $(jq -r '.retry_after // 1 | ceil' <<< "$body") + 1 ))
-    done
-    if [[ "$code" != 2* ]]; then
-        print_error "Discord $method ${endpoint%%\?*} failed (HTTP $code): $(jq -r '.message // .' <<< "$body" 2>/dev/null || print -r -- "$body")" >&2
-        print -r -- "$body" >> "${LOG:-/dev/null}"
-        return 1
-    fi
-    print -r -- "${body:-{\}}"
-}
+# -c: the Discord servers, channels and roles the bot sees
 
 if [ "$LIST_CHANNELS" = true ]; then
     [ -n "$DISCORD_BOT_TOKEN" ] || { print_error "Put the bot token in secrets.sh first: DISCORD_BOT_TOKEN=\"...\""; exit 1; }
@@ -662,11 +641,7 @@ instagram_step() {
 discord_step() {
     local id current wanted mentions url
     # The message. Editing it later doesn't ping anyone again.
-    case $DISCORD_MENTION in
-        @everyone|@here ) mentions='{ "parse": ["everyone"] }' ;;
-        "<@&"*">" ) mentions=$(jq -cn --arg r "${${DISCORD_MENTION#<@&}%>}" '{ roles: [$r] }') ;;
-        * ) mentions='{ "parse": [] }' ;;
-    esac
+    mentions=$(discord_mentions "$DISCORD_MENTION")
     wanted=$(jq -n --arg c "$(render "$LIVE_TEMPLATE_DISCORD_MSG" "$YT_URL")" '{ content: $c }')
     id=$(state_get .discord.message_id)
     current=""

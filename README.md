@@ -81,6 +81,8 @@ Before the show, `live.sh` schedules the live everywhere: it lists the cards of 
 ```
 Reruns update what changed instead of duplicating, and lives or events made by hand are found and reused. The Google logins last 7 days (the OAuth app stays in Testing); the script offers to log in again when needed. Setup (calendar login, Facebook/Instagram login with `./facebook-auth.sh`, Discord bot) and all the flags: WORKFLOW.md, section 5.13.
 
+When the show starts, OBS runs `live-now.sh` (through `obs-live.lua`, added once in Tools → Scripts), which pings Discord as soon as YouTube is live. See WORKFLOW.md, section 5.14.
+
 ## Logs
 There is an implicit logging system that will safe everything into .logs dir. Cannot be turned or customized for the moment.
 

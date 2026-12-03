@@ -111,3 +111,8 @@ DISCORD_MENTION="@everyone"        # "", "@everyone", or a role as "<@&role id>"
 DISCORD_EVENT=true                 # also a scheduled event on the channel's server ("Interested", reminder)
 LIVE_TEMPLATE_DISCORD_MSG="$LIVE_TEMPLATES_DIR/discord-message.txt"
 LIVE_TEMPLATE_DISCORD_EVENT="$LIVE_TEMPLATES_DIR/discord-event.txt"
+
+# "We're live" message (live-now.sh, started by OBS through obs-live.lua)
+DISCORD_LIVE_MENTION="@everyone"   # like DISCORD_MENTION
+LIVE_TEMPLATE_DISCORD_LIVE="$LIVE_TEMPLATES_DIR/discord-live.txt"   # MENTION TITLE EPISODE YOUTUBE_URL
+LIVE_NOW_WAIT=600                  # seconds to wait for YouTube to go live after OBS starts streaming

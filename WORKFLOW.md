@@ -213,6 +213,7 @@ These files are sourced, not executed.
 | `trello-api.sh` | `trello_get`, `trello_post`, `trello_lists`, `trello_list_by_name`, `trello_list_for_time`, `trello_cards`, `trello_new_list_pos` | The board's lists, the show's list for a date, its cards with their links, and where a new show list goes. Used by `trello.sh`, `trello-next.sh` and `live.sh` |
 | `yt-api.sh` | `yt_api`, `google_api`, `google_access_token`, … | Google OAuth token refresh and API calls, for any token file |
 | `gcal-api.sh` | `gcal_api`, `gcal_api_json`, `gcal_calendar_url` | Google Calendar API, with its own token (`gcal-token.json`) |
+| `discord-api.sh` | `discord_api`, `discord_mentions` | Discord REST calls as the Văcuța bot, and who a message may ping. Used by `live.sh` and `live-now.sh` |
 | `live.py` | `times`, `diff` | For `live.sh`: the live's time in every zone it needs, and what differs between an item and what it should be |
 | `vars.sh` | configuration | See [2.3](#23-varssh) |
 | `secrets.sh` | credentials | See [2.2](#22-secretssh) |
@@ -234,6 +235,8 @@ Put the topics as cards in the show's list, named after the show date ("Nov 20")
 Run `./live.sh` once the subjects are on the Trello list. It schedules the YouTube live, posts it on Facebook and adds it to both calendars. See [5.13](#513-livesh-prepare-the-next-live).
 
 ### Step 2: Run the show
+
+Start Streaming in OBS also tells Discord once YouTube is live. See [5.14](#514-live-nowsh-tell-discord-the-live-started).
 
 Nothing to record by hand. Optionally say **"cut"** on air right before the greeting. It makes the intro detection deterministic. Without it, Claude finds the greeting.
 
@@ -807,6 +810,24 @@ Before the show: one run schedules the YouTube live, posts it on the Facebook Pa
    2. It's invited with exactly the permissions it needs: View Channel, Send Messages, Embed Links, Read Message History (to read its message back on reruns), Mention @everyone, Create Events, Manage Events (to reuse an event someone made by hand). To invite it again: `https://discord.com/oauth2/authorize?client_id=1575337331534209166&scope=bot&permissions=17600776195072`.
    3. `./live.sh -c` lists the channels and roles it sees. The channel is `DISCORD_CHANNEL_ID` in `vars.sh` (#live). For a role ping instead of `@everyone`, copy its `<@&id>` from that listing into `DISCORD_MENTION`.
 
+### 5.14 `live-now.sh`: tell Discord the live started
+
+OBS runs it on Start Streaming, through `obs-live.lua`. It waits until YouTube says the broadcast is live, then the Văcuța bot posts `templates/discord-live.txt` in `DISCORD_CHANNEL_ID`, as a reply to `live.sh`'s announcement, pinging `DISCORD_LIVE_MENTION`.
+
+```bash
+./live-now.sh             # by hand, also mid-show: the latest live prepared with live.sh
+./live-now.sh -e 176
+./live-now.sh -n          # dry run: the broadcast's status and the message, posts nothing
+```
+
+- **Which live:** the highest episode with a `live-<ep>.json`. In OBS, pick that same broadcast: if another one goes live, nothing is posted.
+- **Once per live:** the message's id is saved in `live-<ep>.json`, so stopping and starting the stream doesn't ping again. To post again, remove `.discord.live_message_id` from it.
+- **Waiting:** it asks YouTube every 15 seconds and gives up after `LIVE_NOW_WAIT` seconds.
+- **Title:** the one on YouTube at that moment.
+- **Problems** (the YouTube login expired, YouTube never went live, Discord refused) show as a macOS notification and are in `.logs/live-now-*.log`. Fix it and run `./live-now.sh` by hand.
+
+**Setup (once):** in OBS, Tools → Scripts → `+` → `obs-live.lua` in this folder. It must stay in this folder, next to `live-now.sh`.
+
 ## 6. Raycast integration
 
 `format.sh`, `template-yt.sh`, `template-md.sh`, `publish.sh` and `trello.sh` carry `@raycast.*` header comments, so they can be added as Raycast Script Commands in the `cowsay-audio` package.
@@ -819,7 +840,7 @@ All files below are in `$COWSAY_DIR/<ep>/`, except the post copy, which goes to 
 
 | File | Produced by | Consumed by |
 |------|-------------|-------------|
-| `live-<ep>.json` | `live.sh` | `live.sh` (reruns): date, time, the Trello list, cards, subjects, title, and the id and link of the YouTube live, the Facebook and Instagram posts, the Discord message and event, both calendar events, and the cover's hash (thumbnail and Discord event image) |
+| `live-<ep>.json` | `live.sh` | `live.sh` (reruns): date, time, the Trello list, cards, subjects, title, and the id and link of the YouTube live, the Facebook and Instagram posts, the Discord message and event, both calendar events, and the cover's hash (thumbnail and Discord event image). `live-now.sh` adds the id and link of its Discord message |
 | `trello-<ep>.json` (old: `trello_cards_<ep>.ssv`) | `trello.sh` | `topics.sh` |
 | `youtube-offset-<ep>.txt`, `.info`, `youtube-autosubs-<ep>.*.json3` | `yt-align.sh` | `format.sh`, `youtube-update.sh` |
 | `youtube-captions-<ep>.srt` | `youtube-update.sh` | YouTube |
