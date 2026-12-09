@@ -19,7 +19,7 @@ There is no manual step during the show anymore. After the show, the raw recordi
  find-audio.sh (disk) or the stream ──┼─►  raw ─► transcribe.sh ─► detect-cut.sh ─► crop ─► shift transcript
                                       │        ─► preview y/n/<s> ─► compress ─► tag ─► R2 upload (-u)
                                       │
-                                      └─► topics.sh (Claude) ─► Records-<ep>.csv ─► review y/n/e
+                                      └─► topics.sh (Claude) ─► Records-<ep>.csv ─► comments.sh ─► review y/n/e
                                                                      │
                                           format.sh ◄────────────────┘
                                           topics-<ep>.txt (YouTube, video time)
@@ -62,7 +62,7 @@ Only the episode number is needed: the title comes from the episode's YouTube st
 | `ffmpeg`    | `audio.sh`, `transcribe.sh`, `detect-cut.sh`, `template-md.sh` | crop, compress and tag the mp3, make the upload copy, detect silences; `ffprobe` gets the duration |
 | `yt-dlp`    | `audio.sh` | download audio from a YouTube URL |
 | `curl`      | `providers/elevenlabs.sh`, `audio.sh`, `trello.sh` | ElevenLabs and Trello APIs; check the public mp3 URL |
-| `claude`    | `detect-cut.sh`, `topics.sh` | Claude Code CLI, headless (`claude -p`), for the greeting and topic detection |
+| `claude`    | `detect-cut.sh`, `topics.sh`, `comments.sh` | Claude Code CLI, headless (`claude -p`), for the greeting, topic detection and the hosts' comments |
 | `rclone`    | `audio.sh` | upload the final mp3 to Cloudflare R2 |
 | `csvformat` | `format.sh` | change the delimiter of the Records CSV (part of csvkit) |
 | `jq`        | most scripts | JSON processing |
@@ -330,8 +330,8 @@ For example `-r topics` after declining the topics, without touching the audio.
 
    If the stream lookup fails, the run only continues when both `-n` and `-l`/`-y` were given.
 1. `./audio.sh -e <ep> -l <path> | -y <url> [-u] [-t] [-r] [-c] [-v]`
-2. `./trello.sh -e <ep> [-v]` (skipped when `Records-<ep>.csv` exists, unless `-r topics`), then `./topics.sh -e <ep> [-r] [-v]`
-3. Review of `topics-<ep>.review.txt`: `y` / `[n]` / `e`. Declining exits with code 3
+2. `./trello.sh -e <ep> [-v]` (skipped when `Records-<ep>.csv` exists, unless `-r topics`), then `./topics.sh -e <ep> [-r] [-v]`, then `./comments.sh -e <ep>` (a failure only warns)
+3. Review of `topics-<ep>.review.txt` and `comments-<ep>.review.txt`: `y` / `[n]` / `e` (opens `Records-<ep>.csv` and `comments-<ep>.json`). Declining exits with code 3. A topic's title changed at the review: `comments.sh` writes them again
 4. `./yt-align.sh -e <ep> [-r] [-v]`
 5. `./format.sh <ep> [-v]`
 6. `./template-yt.sh <ep>`
@@ -588,6 +588,23 @@ An existing `Records-<ep>.csv`, for example a manual export, is kept unless `-r`
 
 ---
 
+### 5.6.1 `comments.sh`: what the hosts said, for the news radar
+
+```bash
+./comments.sh -e <episode> [-r] [-p] [-v]
+```
+
+From `transcript-<ep>.txt` and the topics in `Records-<ep>.csv`, Claude (`prompts/comments.md`) writes 2 or 3 short comments per topic in Romanian: what the hosts thought or argued, never naming them (they're public, on news.cowsay.show's story pages). Titles are Records' own, so they match the post's topics.
+
+| File | Content |
+|------|---------|
+| `comments-<ep>.json` | `[ { title, comments: [...] } ]`: edit it freely, it's kept while its titles are Records' (`-r` writes it again) |
+| `comments-<ep>.review.txt` | Shown at `episode.sh`'s topics review |
+
+`template-md.sh` puts them in the post's front matter as one line, `topic_comments: [...]` (JSON, which YAML reads as it is); cowsay-source's `episodes.json` publishes them with the topics, and the news radar reads it daily. `-p` puts them in an episode already published (`put_topic_comments` in `utils.sh` replaces the line), for the episodes from before.
+
+---
+
 ### 5.7 `format.sh`: show notes and chapters
 
 **Usage**
@@ -606,6 +623,7 @@ An existing `Records-<ep>.csv`, for example a manual export, is kept unless `-r`
 | `Intro` / `Outro` | YouTube line and chapter |
 | topic, no link | `HH:MM:SS - Topic` → YouTube; `* Topic` → website; chapter |
 | topic + link | `HH:MM:SS - Topic: link` → YouTube; `* [Topic](link)` → website; chapter |
+| topic + links | `HH:MM:SS - Topic: link, link` → YouTube; `* [Topic](news page) ([HackerNews](link), [TheVerge](link))` → website: the story's page on the news radar (`$NEWS_STORY_PREFIX`, on a card pushed from its app) is the title's link, the others are named by their source (`source_name`: known sites by name, else the site's own, `HackerNews 2` for a second); without a news page none is the title's |
 
 **Outputs**
 
@@ -652,7 +670,7 @@ The title is optional; without it, the title in `stream-<ep>.json` is used.
 
 - **Inputs:** `cow<ep>.mp3`, `topics-<ep>.md`, `chapters-<ep>.yml` (optional) and `r2-uploads.log` (the uploaded file name).
 - **Output:** `YYYY-MM-DD-<ep>.md`, copied to `$COWSAY_SOURCE`. It contains:
-  - front matter with the title (`'` doubled for YAML), date, `duration` (from `ffprobe`), `audio: mp3` (the current R2 name, for example `cow173-rev1.mp3`), `filesize` (from `stat -f%z`) and **`chapters`**;
+  - front matter with the title (`'` doubled for YAML), date, `duration` (from `ffprobe`), `audio: mp3` (the current R2 name, for example `cow173-rev1.mp3`), `filesize` (from `stat -f%z`), **`chapters`** and, with `comments-<ep>.json`, `topic_comments` (`comments.sh`);
   - the Podigee player tag;
   - the header, the topics and the footer.
 
@@ -895,6 +913,7 @@ All files below are in `$COWSAY_DIR/<ep>/`, except the post copy, which goes to 
 | `Records-<ep>.cut` | `topics.sh`, `audio.sh` | `audio.sh` |
 | `cow<ep>.mp3.build` | `audio.sh` | `audio.sh` (reuse check), `status.sh` |
 | `topics-<ep>.review.txt`, `.llm.json`, `.timed.json` | `topics.sh` | review step |
+| `comments-<ep>.json`, `comments-<ep>.review.txt` | `comments.sh` | review step, `template-md.sh` |
 | `topics-<ep>.txt` | `format.sh` | `template-yt.sh` |
 | `topics-<ep>.md`, `chapters-<ep>.yml` | `format.sh` | `template-md.sh` |
 | `youtube-<ep>.txt` | `template-yt.sh` | clipboard → YouTube/Facebook |

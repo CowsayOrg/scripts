@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "topics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "n": { "type": "integer" },
+          "comments": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["n", "comments"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["topics"],
+  "additionalProperties": false
+}

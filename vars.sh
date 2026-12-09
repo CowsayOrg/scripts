@@ -22,6 +22,7 @@ ELEVENLABS_MODEL="scribe_v3"
 
 # LLM (Claude Code CLI model alias)
 LLM_MODEL="opus"
+NEWS_STORY_PREFIX="https://news.cowsay.show/story/"   # a story's page on the news radar: a topic's main link (format.sh)
 
 # Intro cut detection (detect-cut.sh)
 CUT_MARKERS=(cut)        # words said on air right before the show starts

@@ -121,6 +121,47 @@ to_hms() {
 
 SQ="'"
 
+# source_name <url>: the link's source for the show notes, like HackerNews or TheVerge: known sites by
+# name, else the site's own name (lists.zx2c4.com -> Zx2c4)
+source_name() {
+    local host=${${${1#*://}%%/*}:l}
+    host=${host#www.}
+    case "$host" in
+        news.ycombinator.com) print HackerNews ;;
+        lobste.rs) print Lobsters ;;
+        *.reddit.com|reddit.com) print Reddit ;;
+        x.com|twitter.com) print X ;;
+        bsky.app) print Bluesky ;;
+        github.com) print GitHub ;;
+        youtube.com|youtu.be|m.youtube.com) print YouTube ;;
+        theverge.com) print TheVerge ;;
+        techcrunch.com) print TechCrunch ;;
+        arstechnica.com) print ArsTechnica ;;
+        wired.com) print Wired ;;
+        engadget.com) print Engadget ;;
+        techmeme.com) print Techmeme ;;
+        404media.co) print 404Media ;;
+        theregister.com) print TheRegister ;;
+        bbc.com|bbc.co.uk) print BBC ;;
+        reuters.com) print Reuters ;;
+        bloomberg.com) print Bloomberg ;;
+        cnbc.com) print CNBC ;;
+        nytimes.com) print NYTimes ;;
+        wsj.com) print WSJ ;;
+        ft.com) print FT ;;
+        theguardian.com) print TheGuardian ;;
+        9to5mac.com) print 9to5Mac ;;
+        9to5google.com) print 9to5Google ;;
+        macrumors.com) print MacRumors ;;
+        tomshardware.com) print TomsHardware ;;
+        zdnet.com) print ZDNet ;;
+        *) local parts=(${(s:.:)host})
+           local name=${parts[-2]:-$host}
+           [[ "${parts[-2]}" == (co|com|org|net|ac|gov) && ${#parts} -ge 3 ]] && name=${parts[-3]}
+           print -r -- "${(C)name}" ;;
+    esac
+}
+
 print_message "Processing the file"
 
 if [ "$PRE_SHOW" = true ]; then
@@ -158,17 +199,38 @@ do
             done
             [ "$excluded" = false ] && LINKS+=("$l")
         done
-        if [ ${#LINKS} -eq 0 ]; then
+        # The story's page on the news radar (a Trello card pushed from its app) is the title's link, the
+        # others follow it named by their source: [HackerNews], [TheVerge]. Without one, a single link
+        # is the title's and several are named the same way
+        MAIN=""
+        OTHERS=()
+        for l in "${LINKS[@]}"; do
+            if [ -z "$MAIN" ] && [[ "$l" == ${NEWS_STORY_PREFIX}* ]]; then MAIN="$l"; else OTHERS+=("$l"); fi
+        done
+        if [ -z "$MAIN" ] && [ ${#OTHERS} -eq 1 ]; then
+            MAIN="${OTHERS[1]}"
+            OTHERS=()
+        fi
+        MD_LINKS=()
+        typeset -A SEEN_NAMES=()
+        for l in "${OTHERS[@]}"; do
+            name=$(source_name "$l")
+            SEEN_NAMES[$name]=$(( ${SEEN_NAMES[$name]:-0} + 1 ))
+            (( SEEN_NAMES[$name] > 1 )) && name="$name ${SEEN_NAMES[$name]}"
+            MD_LINKS+=("[$name]($l)")
+        done
+        TITLE_MD="$col2"
+        [ -n "$MAIN" ] && TITLE_MD="[$col2]($MAIN)"
+        ALL=(${MAIN:+$MAIN} "${OTHERS[@]}")
+        if [ ${#ALL} -eq 0 ]; then
             echo "$VIDEO_TIME - $col2"  >> "$YOUTUBE_TOPICS_FILE"
-            echo "* $col2"  >> "$EPISODE_TOPICS_FILE"
-        elif [ ${#LINKS} -eq 1 ]; then
-            echo "$VIDEO_TIME - $col2: ${LINKS[1]}"  >> "$YOUTUBE_TOPICS_FILE"
-            echo "* [$col2](${LINKS[1]})"  >> "$EPISODE_TOPICS_FILE"
         else
-            MD_LINKS=()
-            for i in {1..${#LINKS}}; do MD_LINKS+=("[link$i](${LINKS[$i]})"); done
-            echo "$VIDEO_TIME - $col2: ${(j:, :)LINKS}"  >> "$YOUTUBE_TOPICS_FILE"
-            echo "* $col2 (${(j:, :)MD_LINKS})"  >> "$EPISODE_TOPICS_FILE"
+            echo "$VIDEO_TIME - $col2: ${(j:, :)ALL}"  >> "$YOUTUBE_TOPICS_FILE"
+        fi
+        if [ ${#MD_LINKS} -eq 0 ]; then
+            echo "* $TITLE_MD"  >> "$EPISODE_TOPICS_FILE"
+        else
+            echo "* $TITLE_MD (${(j:, :)MD_LINKS})"  >> "$EPISODE_TOPICS_FILE"
         fi
     fi
 done <  "$INTERMEDIETE_FILE"

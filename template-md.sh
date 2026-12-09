@@ -26,6 +26,7 @@
 . ./logging.sh
 . ./vars.sh
 . ./r2.sh
+. ./utils.sh
 
 # Prepare the logs
 prepare_logging "markdown"
@@ -130,6 +131,9 @@ if [ -f "$CHAPTERS_FILE" ]; then
     CHAPTERS=$(< "$CHAPTERS_FILE")
 fi
 
+# What the hosts said about each topic (comments.sh), for the news radar: one front matter line, or none
+TOPIC_COMMENTS=$(topic_comments_line "comments-$1.json")
+
 TOPICS_FILE="topics-"$1".md"
 OUTPUT_FILE=""$DATE"-"$1".md"
 rm -f "$OUTPUT_FILE" > "$LOG" 2>&1
@@ -148,7 +152,8 @@ audio:
 filesize:
   mp3: $AUDIO_SIZE
 chapters:
-$CHAPTERS
+$CHAPTERS${TOPIC_COMMENTS:+
+$TOPIC_COMMENTS}
 ---
 
 {% podigee_player page %}

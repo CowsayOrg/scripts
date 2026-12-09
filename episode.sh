@@ -201,6 +201,10 @@ elif ! ./trello.sh -e "$EPISODE_NUMBER" "${VERBOSE_FLAG[@]}"; then
     print_error "No Trello topics for episode $EPISODE_NUMBER, the topics will have no links (run ./trello.sh -e $EPISODE_NUMBER -l \"<list name>\" and then this again with -r topics)"
 fi
 ./topics.sh -e "$EPISODE_NUMBER" "${TOPICS_FLAGS[@]}"
+# What the hosts said per topic, for the news radar's story pages (post front matter): not needed to publish
+COMMENTS_FILE="$EPISODE_DIR/comments-$EPISODE_NUMBER.json"
+COMMENTS_REVIEW="$EPISODE_DIR/comments-$EPISODE_NUMBER.review.txt"
+./comments.sh -e "$EPISODE_NUMBER" || print_error "No comments for the news radar this time (./comments.sh -e $EPISODE_NUMBER -p adds them later)"
 
 # 3. Review the topics before they go into the show notes
 
@@ -212,6 +216,7 @@ if ! { headless && approved topics; }; then    # an approved headless run doesn'
         csvformat -T "$RECORDS_FILE" | awk -F'\t' '{ n = ($3 == "" ? 0 : split($3, l, " "));
             print "  " substr($1, 1, 8) "  " $2 (n ? "  (" n " link" (n > 1 ? "s" : "") ")" : "") }'
     fi
+    if [ -f "$COMMENTS_REVIEW" ]; then print; cat "$COMMENTS_REVIEW"; fi
 fi
 if headless; then
     if [ "$CUT_PENDING_NOW" = true ]; then
@@ -222,17 +227,23 @@ if headless; then
     fi
     gate topics "edit $RECORDS_FILE to fix them"
 else
-    print_message "Use these topics? y / [n] / e to edit $RECORDS_FILE first"
+    print_message "Use these topics and comments? y / [n] / e to edit $RECORDS_FILE (and ${COMMENTS_FILE:t}) first"
     read ANSWER
 
     if [ "$ANSWER" = "e" ]; then
         open -t "$RECORDS_FILE"
+        [ -f "$COMMENTS_FILE" ] && open -t "$COMMENTS_FILE"
         print_message "Edit and save the file, then press Enter to continue"
         read
     elif [ "$ANSWER" != "y" ]; then
         print_error "Not using these topics. Run again with -r topics to regenerate them, or edit $RECORDS_FILE"
         exit $NEEDS_REVIEW
     fi
+fi
+
+# Topics edited at the review: comments written again when a title changed (else they're kept as they are)
+if [ -f "$COMMENTS_FILE" ] && [ "$RECORDS_FILE" -nt "$COMMENTS_FILE" ]; then
+    ./comments.sh -e "$EPISODE_NUMBER" || true
 fi
 
 # 4. Where the YouTube video starts against the raw audio, for its timestamps and captions
