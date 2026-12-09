@@ -10,7 +10,8 @@
 #
 #   -e  episode number. Default: the last episode streamed on YouTube + 1
 #   -d  date of the live, -t its time (in LIVE_TIMEZONE). Default: the next LIVE_WEEKDAY at LIVE_TIME
-#   -s  the cards to put in the title, by their number in the list, in order (no question asked)
+#   -s  the cards to put in the title, by their number in the list, in order (no question asked). Claude turns
+#       them into short subjects for the title (LIVE_TITLE_LLM); the card names are used if it fails
 #       No list or no cards yet: the live is made titled LIVE_TITLE_FORMAT_NO_SUBJECTS ("Live <n>") without the
 #       Instagram post, and the next rerun picks the subjects and updates everything (and posts on Instagram).
 #   -p  pick the subjects again (a rerun reuses the saved ones)
@@ -37,6 +38,7 @@ cd "$SCRIPTS_DIR"
 . ./discord-api.sh
 . ./trello-api.sh
 . ./template.sh
+. ./transcript.sh   # claude_json, fill_template
 
 set -euo pipefail
 
@@ -259,6 +261,28 @@ print_message "Live $EPISODE: $(t when_live), $(t when_audience)"
 ##################################################################################
 # Subjects and title
 
+# title_subjects <cards>: the picked cards ([{name, desc}], in order) as short subjects for the title, written by
+# Claude (prompts/live-title.md, LIVE_TITLE_MODEL) in the tone of the last LIVE_TITLE_EXAMPLES post titles.
+# Prints a JSON array, one subject per card; fails when Claude does or answers with the wrong number of them.
+title_subjects() {
+    local cards=$1 count examples prompt answer
+    count=$(jq length <<< "$cards")
+    examples=$(for f in ${COWSAY_SOURCE%/}/*.md(NOn[1,$LIVE_TITLE_EXAMPLES]); do
+        grep -m1 '^title:' "$f" | sed -E "s/^title: *['\"]?//; s/['\"]? *$//; s/^/- /"
+    done)
+    prompt=$(mktemp)
+    fill_template "$SCRIPTS_DIR/prompts/live-title.md" \
+        EXAMPLES "${examples:-(none)}" COUNT "$count" MAX_SUBJECT 25 \
+        CARDS "$(jq -r 'to_entries[] | "\(.key + 1). \(.value.name)\(if (.value.desc // "") != "" then "\n   " + (.value.desc[:400] | gsub("\\s+"; " ")) else "" end)"' <<< "$cards")" \
+        > "$prompt"
+    print_message "Asking Claude for the title ($LIVE_TITLE_MODEL)..." >&2
+    answer=$(LLM_MODEL=$LIVE_TITLE_MODEL claude_json "$prompt" "$SCRIPTS_DIR/prompts/live-title.schema.json") || { rm -f "$prompt"; return 1; }
+    rm -f "$prompt"
+    jq -e --argjson n "$count" '.subjects | length == $n' > /dev/null <<< "$answer" || {
+        print_error "Claude wrote $(jq '.subjects | length' <<< "$answer") subjects for $count cards" >&2; return 1; }
+    jq -c '.subjects | map(gsub("^\\s+|\\s+$"; ""))' <<< "$answer"
+}
+
 TITLE=$(state_get .title)
 NO_SUBJECTS=false PICKING=false COUNT=0
 if [ -z "$TITLE" ] || [ "$REPICK" = true ] || [ -n "$PICKS" ]; then
@@ -316,7 +340,16 @@ elif [ "$PICKING" = true ]; then
     done
 
     SUBJECTS=$(jq -c --argjson picks "[${(j:,:)NUMS}]" '[ $picks[] as $i | .cards[$i - 1].name ]' <<< "$CARDS")
-    TITLE=$(render_template =(print -r -- "$LIVE_TITLE_FORMAT") "EPISODE=$EPISODE" "SUBJECTS=$(jq -r 'join(", ")' <<< "$SUBJECTS")")
+    TITLE_SUBJECTS=$SUBJECTS
+    if [ "$LIVE_TITLE_LLM" = true ]; then
+        PICKED=$(jq -c --argjson picks "[${(j:,:)NUMS}]" '[ $picks[] as $i | .cards[$i - 1] | {name, desc} ]' <<< "$CARDS")
+        if WRITTEN=$(title_subjects "$PICKED"); then
+            TITLE_SUBJECTS=$WRITTEN
+        else
+            print_error "Claude didn't write the title: using the card names"
+        fi
+    fi
+    TITLE=$(render_template =(print -r -- "$LIVE_TITLE_FORMAT") "EPISODE=$EPISODE" "SUBJECTS=$(jq -r 'join(", ")' <<< "$TITLE_SUBJECTS")")
     if interactive; then
         print_message "Edit the title if needed (Enter to keep):"
         vared -p "Title: " TITLE < /dev/tty

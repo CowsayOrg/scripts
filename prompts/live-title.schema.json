@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "properties": {
+    "subjects": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+  },
+  "required": ["subjects"],
+  "additionalProperties": false
+}
