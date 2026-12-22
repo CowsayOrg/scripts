@@ -134,6 +134,7 @@ DISCORD_EPISODE_CHANNEL_ID="661128297286991884"   # #general
 TEMPLATE_DISCORD_EPISODE="$LIVE_TEMPLATES_DIR/discord-episode.txt"   # TITLE EPISODE SITE_URL SPOTIFY_URL APPLE_URL
 SPOTIFY_SHOW_ID="1XXSz2LZFhwkpt7Xcf1TfB"
 APPLE_PODCAST_ID="1497427309"
+APPLE_STORE="ca"                  # the Apple store episode-out.sh looks in (the show page and the lookup)
 SPOTIFY_SHOW_URL="https://cwsy.link/spotify"      # linked when the episode didn't show up there in time
 APPLE_SHOW_URL="https://cwsy.link/apple"
 EPISODE_OUT_INTERVAL=300           # seconds between checks

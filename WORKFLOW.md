@@ -874,11 +874,13 @@ OBS runs it on Start Streaming, through `obs-live.lua`. It waits until YouTube s
 ```bash
 ./episode-out.sh -e 666 -n    # dry run: checks once, shows the message, posts nothing
 ./episode-out.sh -e 666       # by hand, e.g. after a restart of the Mac
+./episode-out.sh -e 666 -a <apple link> -s <spotify link>   # links copied from the apps: those aren't checked
 ```
 
-- **How it's found** (`episode_out.py`, no logins): on the site by the post's link in `SITE_FEED_URL`; on Apple by that same link, which Apple keeps as the episode's id; on Spotify by the title, in the show's embed page. That page isn't an official API and holds only the latest episode, so an older one is never found there.
+- **How it's found** (`episode_out.py`, no logins): on the site by the post's link in `SITE_FEED_URL`; on Apple by the title, on the show's page on podcasts.apple.com in `APPLE_STORE` (the directory the Podcasts app reads), then by the post's link in Apple's lookup API, which Apple keeps as the episode's id but which can list a new episode hours later; on Spotify by the title, in the show's embed page. That page isn't an official API and holds only the latest episode, so an older one is never found there.
 - **Waiting:** a check every `EPISODE_OUT_INTERVAL` seconds, at most `EPISODE_OUT_CHECKS` of them (6 hours). Time the Mac sleeps doesn't count. After that it posts anyway, with the show's link for the platform that doesn't have the episode. If it's not on cowsay.show, it posts nothing.
 - **Only new episodes:** `publish.sh` starts it when the post isn't in git yet. A fix to an old post isn't announced.
+- **Links by hand:** `-a` (Share → Copy Link in Apple Podcasts) and `-s` (Spotify) skip that platform's check; tracking parameters are dropped. Only one run per episode waits at a time, so stop the one `publish.sh` started first: `pkill -f "episode-out.sh -e 666"`.
 - **Once per episode:** the message's id is saved in `episode-out-<ep>.json`. To post again, delete that file.
 - **Result:** a macOS notification, and `.logs/episode-out-*.log`.
 

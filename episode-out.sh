@@ -3,8 +3,10 @@
 # Tell Discord a new episode is out: waits until it's on cowsay.show, Spotify and Apple Podcasts, then posts
 # the links in DISCORD_EPISODE_CHANNEL_ID, pinging nobody. publish.sh starts it in the background for a new post.
 #
-# Usage: ./episode-out.sh -e <ep> [-n] [-v]
+# Usage: ./episode-out.sh -e <ep> [-a <apple url>] [-s <spotify url>] [-n] [-v]
 #
+#   -a  the episode's Apple Podcasts link (Share > Copy Link in the app): Apple isn't checked
+#   -s  the episode's Spotify link: Spotify isn't checked
 #   -n  dry run: checks once and shows the message, waits for nothing, posts nothing
 #
 # After EPISODE_OUT_CHECKS checks, a platform that still doesn't have it gets the show's link instead.
@@ -24,17 +26,22 @@ cd "$SCRIPTS_DIR"
 
 set -euo pipefail
 
-USAGE="Usage: $0 -e <ep> [-n] [-v]"
-EPISODE="" DRY_RUN=false
-while getopts ":e:nv" opt; do
+USAGE="Usage: $0 -e <ep> [-a <apple url>] [-s <spotify url>] [-n] [-v]"
+EPISODE="" DRY_RUN=false APPLE_URL="" SPOTIFY_URL=""
+while getopts ":e:a:s:nv" opt; do
     case ${opt} in
         e ) EPISODE=$OPTARG ;;
+        a ) APPLE_URL=$OPTARG ;;
+        s ) SPOTIFY_URL=$OPTARG ;;
         n ) DRY_RUN=true ;;
         v ) set -x ;;
         * ) echo "$USAGE" >&2; exit 1 ;;
     esac
 done
 [[ "$EPISODE" == <-> ]] || { echo "$USAGE" >&2; exit 1; }
+APPLE_URL="${APPLE_URL%%&*}" SPOTIFY_URL="${SPOTIFY_URL%%\?*}"    # drop the tracking parameters (&uo=, ?si=)
+[[ -z "$APPLE_URL" || "$APPLE_URL" == https://podcasts.apple.com/*\?i=<-> ]] || { echo "-a: not an Apple Podcasts episode link (https://podcasts.apple.com/...?i=...)" >&2; exit 1; }
+[[ -z "$SPOTIFY_URL" || "$SPOTIFY_URL" =~ '^https://open\.spotify\.com/episode/[[:alnum:]]+$' ]] || { echo "-s: not a Spotify episode link (https://open.spotify.com/episode/...)" >&2; exit 1; }
 
 prepare_logging "episode-out"
 exec > >(tee -a "$LOG") 2>&1
@@ -70,7 +77,7 @@ find_on() {
 }
 
 # Checks are counted, not hours: while the Mac sleeps nothing is checked, so that time doesn't count
-SITE_URL="" TITLE="" APPLE_URL="" SPOTIFY_URL="" CHECK=0
+SITE_URL="" TITLE="" CHECK=0
 print_message "Episode $EPISODE: waiting for cowsay.show, Spotify and Apple Podcasts"
 while true; do
     CHECK=$(( CHECK + 1 ))
@@ -79,7 +86,9 @@ while true; do
         SITE_URL="${FOUND%%$'\t'*}" TITLE="${FOUND#*$'\t'}"
     fi
     if [ -n "$SITE_URL" ]; then    # the post's url and title are what the platforms are searched for
-        [ -n "$APPLE_URL" ] || APPLE_URL=$(find_on apple "$SITE_URL" "https://itunes.apple.com/lookup?id=$APPLE_PODCAST_ID&entity=podcastEpisode&limit=20")
+        # Apple: the show's page (the directory the Podcasts app reads), then the lookup API, which can lag behind it
+        [ -n "$APPLE_URL" ] || APPLE_URL=$(find_on apple-page "$TITLE" "https://podcasts.apple.com/$APPLE_STORE/podcast/id$APPLE_PODCAST_ID")
+        [ -n "$APPLE_URL" ] || APPLE_URL=$(find_on apple "$SITE_URL" "https://itunes.apple.com/lookup?id=$APPLE_PODCAST_ID&country=$APPLE_STORE&entity=podcastEpisode&limit=20")
         [ -n "$SPOTIFY_URL" ] || SPOTIFY_URL=$(find_on spotify "$TITLE" "https://open.spotify.com/embed/show/$SPOTIFY_SHOW_ID")
     fi
     print_message "$(date +%H:%M) cowsay.show: ${SITE_URL:-not yet}, Spotify: ${SPOTIFY_URL:-not yet}, Apple: ${APPLE_URL:-not yet}"

@@ -88,6 +88,7 @@ When `publish.sh` puts a new episode on the site, it starts `episode-out.sh` in 
 ```bash
 ./episode-out.sh -e 666 -n   # dry run: where the episode is, and the message
 ./episode-out.sh -e 666
+./episode-out.sh -e 666 -a <apple link> -s <spotify link>   # links copied from the apps, if a platform is slow to show up
 ```
 See WORKFLOW.md, section 5.15.
 

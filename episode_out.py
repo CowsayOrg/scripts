@@ -1,6 +1,7 @@
 """Find an episode on the podcast platforms (for episode-out.sh). Reads the fetched page from stdin.
 
   site <episode>     the site feed     -> "<post url>\t<title>"
+  apple-page <title> Apple's show page -> the episode's link (the directory the Podcasts app reads, latest episodes)
   apple <post url>   Apple's lookup    -> the episode's link (Apple keeps our feed's guid, which is the post url)
   spotify <title>    the show's embed  -> the episode's link (the embed holds only the latest episode)
 
@@ -23,6 +24,13 @@ def site(page, episode):
             return link + "\t" + " ".join((item.findtext("title") or "").split())
 
 
+def apple_page(page, title):
+    data = re.search(r'<script id=["\']?schema:show["\']?[^>]*>(.*?)</script>', page, re.S)
+    for episode in json.loads(data.group(1))["workExample"]:
+        if same(episode["name"]) == same(title):
+            return re.sub(r"[?&]uo=\d+", "", episode["url"])
+
+
 def apple(page, post_url):
     for result in json.loads(page)["results"]:
         if result.get("episodeGuid") == post_url:
@@ -39,7 +47,7 @@ def spotify(page, title):
 if __name__ == "__main__":
     where, wanted = sys.argv[1:]
     try:
-        found = {"site": site, "apple": apple, "spotify": spotify}[where](sys.stdin.read(), wanted)
+        found = {"site": site, "apple-page": apple_page, "apple": apple, "spotify": spotify}[where](sys.stdin.read(), wanted)
     except (ET.ParseError, ValueError, KeyError, TypeError, AttributeError) as e:
         sys.exit(f"{where}: unexpected answer ({type(e).__name__}: {e})")
     if found:
